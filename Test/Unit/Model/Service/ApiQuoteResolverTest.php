@@ -117,8 +117,8 @@ class ApiQuoteResolverTest extends TestCase
         $this->assertNull($this->createResolver()->resolve(self::MASKED_ID, 5));
     }
 
-    #[DataProvider('numericIdProvider')]
-    public function testResolvesNumericIdForOwner(mixed $quoteId): void
+    #[DataProvider('ownerNumericIdProvider')]
+    public function testResolvesNumericIdForOwner(mixed $quoteId, int $entityId): void
     {
         // PLC-23
         $quoteIdMaskFactory = $this->quoteIdMaskFactory = $this->createMock(QuoteIdMaskFactory::class);
@@ -128,7 +128,7 @@ class ApiQuoteResolverTest extends TestCase
         $quoteHandler->expects($this->once())
             ->method('getQuote')
             ->with([
-                'entity_id' => 12,
+                'entity_id' => $entityId,
                 'is_active' => 1,
                 'store_id' => ['in' => [1 => 1, 2 => 2]],
             ])
@@ -144,6 +144,45 @@ class ApiQuoteResolverTest extends TestCase
             'string id' => ['12'],
             'integer id' => [12],
         ];
+    }
+
+    public static function ownerNumericIdProvider(): array
+    {
+        return [
+            'string id' => ['12', 12],
+            'integer id' => [12, 12],
+            'lowest string id' => ['1', 1],
+            'lowest integer id' => [1, 1],
+        ];
+    }
+
+    public function testResolvesMaskedQuoteWithLowestEntityId(): void
+    {
+        // PLC-21
+        $quoteHandler = $this->quoteHandler = $this->createMock(QuoteHandlerService::class);
+        $quote = $this->createQuote(0);
+        $this->expectMaskLookup(self::MASKED_ID, 1);
+        $quoteHandler->expects($this->once())
+            ->method('getQuote')
+            ->with([
+                'entity_id' => 1,
+                'is_active' => 1,
+                'store_id' => ['in' => [1 => 1, 2 => 2]],
+            ])
+            ->willReturn($quote);
+        $quoteHandler->method('isQuote')->willReturn(true);
+
+        $this->assertSame($quote, $this->createResolver()->resolve(self::MASKED_ID, null));
+    }
+
+    public function testResolvesQuoteWhoseCustomerIdIsNumericString(): void
+    {
+        // PLC-23
+        $quote = $this->createQuote('5');
+        $this->quoteHandler->method('getQuote')->willReturn($quote);
+        $this->quoteHandler->method('isQuote')->willReturn(true);
+
+        $this->assertSame($quote, $this->createResolver()->resolve('12', 5));
     }
 
     #[DataProvider('numericIdProvider')]
@@ -209,7 +248,7 @@ class ApiQuoteResolverTest extends TestCase
             });
     }
 
-    private function createQuote(int $customerId): Quote&Stub
+    private function createQuote(int|string $customerId): Quote&Stub
     {
         $quote = $this->createPartialStub(Quote::class);
         $quote->setData(['customer_id' => $customerId]);

@@ -60,6 +60,8 @@ class PriceFormatterTest extends TestCase
             // AMT-01
             'EUR 10.005 rounds up' => [10.005, 'EUR', 1001.0],
             // AMT-01
+            'EUR 10.004 rounds down' => [10.004, 'EUR', 1000.0],
+            // AMT-01
             'KWD 1.23' => [1.23, 'KWD', 1230.0],
             // AMT-01
             'XXX unknown' => [10, 'XXX', 1000.0],

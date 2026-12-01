@@ -89,19 +89,19 @@ class ApiPaymentSessionGuardTest extends TestCase
      * @param array<string, mixed> $payment
      */
     #[DataProvider('matchingPaymentProvider')]
-    public function testMatchesOrder(array $payment, string $incrementId): void
+    public function testMatchesOrder(array $payment, string $incrementId, string $orderCurrency = 'EUR'): void
     {
         $order = $this->createStub(OrderInterface::class);
         $order->method('getIncrementId')->willReturn($incrementId);
         $order->method('getGrandTotal')->willReturn(19.99);
-        $order->method('getOrderCurrencyCode')->willReturn('EUR');
+        $order->method('getOrderCurrencyCode')->willReturn($orderCurrency);
         $this->orderHandler->method('amountToGateway')->with(19.99, $order)->willReturn(1999.0);
 
         $this->assertTrue($this->guard->matchesOrder($payment, $order));
     }
 
     /**
-     * @return array<string, array{array<string, mixed>, string}>
+     * @return array<string, array{array<string, mixed>, string, 2?: string}>
      */
     public static function matchingPaymentProvider(): array
     {
@@ -114,6 +114,12 @@ class ApiPaymentSessionGuardTest extends TestCase
             'integer reference' => [['reference' => 42, 'amount' => 1999, 'currency' => 'EUR'], '42'],
             // WHK-19
             'string amount' => [['reference' => '000000042', 'amount' => '1999', 'currency' => 'EUR'], '000000042'],
+            // WHK-19
+            'lowercase order currency' => [
+                ['reference' => '000000042', 'amount' => 1999, 'currency' => 'EUR'],
+                '000000042',
+                'eur',
+            ],
         ];
     }
 
@@ -176,6 +182,8 @@ class ApiPaymentSessionGuardTest extends TestCase
             'grand total 1.234' => [1.234, 1.23, 1230.0, 1230],
             // WHK-22
             'conversion rounded to integer' => [29.0, 29.0, 28.999999, 29],
+            // WHK-22
+            'conversion rounded down' => [20.0, 20.0, 2000.4, 2000],
             // WHK-22
             'null grand total' => [null, 0.0, 0, 0],
         ];

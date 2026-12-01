@@ -159,7 +159,12 @@ class ApiOrderRollbackTest extends TestCase
     }
 
     #[DataProvider('deleteProvider')]
-    public function testRollbackOnErrorDeletesOrder(bool $paymentFirst, string $action, string $state): void
+    public function testRollbackOnErrorDeletesOrder(
+        bool $paymentFirst,
+        string $action,
+        string $state,
+        bool $cancelResult = true
+    ): void
     {
         // PLC-31
         $order = $this->createOrder($state);
@@ -169,7 +174,7 @@ class ApiOrderRollbackTest extends TestCase
         $orderRepository = $this->createMock(OrderRepositoryInterface::class);
         $config->method('isPaymentWithPaymentFirst')->willReturn($paymentFirst);
         $config->method('getValue')->with('order_action_failed_payment')->willReturn($action);
-        $this->orderManagement->method('cancel')->willReturn(true);
+        $this->orderManagement->method('cancel')->willReturn($cancelResult);
         $registry->expects($this->once())->method('register')->with('isSecureArea', true)
             ->willReturnCallback(function () use (&$log): void {
                 $log[] = 'register';
@@ -204,6 +209,8 @@ class ApiOrderRollbackTest extends TestCase
             'order first with delete action' => [false, 'delete', Order::STATE_NEW],
             // PLC-31
             'order first with delete action already canceled' => [false, 'delete', Order::STATE_CANCELED],
+            // PLC-31
+            'payment first with cancel refused' => [true, 'cancel', Order::STATE_NEW, false],
         ];
     }
 

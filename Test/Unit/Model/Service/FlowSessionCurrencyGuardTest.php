@@ -82,6 +82,41 @@ class FlowSessionCurrencyGuardTest extends TestCase
         ];
     }
 
+    #[DataProvider('sessionCurrencyProvider')]
+    public function testReturnsRecordedSessionCurrency(?array $sessions, ?string $sessionId, ?string $expected): void
+    {
+        // PLC-19
+        $guard = new FlowSessionCurrencyGuard($this->createSession($sessions));
+
+        $this->assertSame($expected, $guard->getSessionCurrency($sessionId));
+    }
+
+    public static function sessionCurrencyProvider(): array
+    {
+        $map = ['sid' => 'EUR', 'other' => 'USD'];
+
+        return [
+            'known session' => [$map, 'sid', 'EUR'],
+            'another known session' => [$map, 'other', 'USD'],
+            'unknown session' => [$map, 'missing', null],
+            'no map' => [null, 'sid', null],
+        ];
+    }
+
+    #[DataProvider('emptySessionIdProvider')]
+    public function testReturnsNoCurrencyForEmptySessionId(?string $sessionId): void
+    {
+        // PLC-20
+        $session = $this->getMockBuilder(Session::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['__call'])
+            ->getMock();
+        $session->expects($this->never())->method('__call');
+        $guard = new FlowSessionCurrencyGuard($session);
+
+        $this->assertNull($guard->getSessionCurrency($sessionId));
+    }
+
     private function createSession(?array $sessions): Session
     {
         $session = $this->createPartialStub(Session::class, ['__call']);

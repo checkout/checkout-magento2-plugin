@@ -147,6 +147,28 @@ class WebhookPaymentVerifierTest extends TestCase
         ];
     }
 
+    public function testStatusRejectionMessageNamesPaymentAndRawStatus(): void
+    {
+        // WHK-13
+        $this->guard->method('matchesOrder')->willReturn(true);
+
+        try {
+            $this->createVerifier()->verify(
+                WebhookInterface::PAYMENT_CAPTURED,
+                ['id' => 'pay_1', 'amount' => 1999, 'status' => 'Declined'],
+                $this->order
+            );
+            $this->fail('Expected a WebhookStatusMismatchException');
+        } catch (WebhookStatusMismatchException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        $this->assertStringContainsString(WebhookInterface::PAYMENT_CAPTURED, $message);
+        $this->assertStringContainsString('000000042', $message);
+        $this->assertStringContainsString('pay_1', $message);
+        $this->assertStringContainsString('"Declined"', $message);
+    }
+
     /**
      * @param array<string, mixed> $payment
      */
@@ -350,6 +372,14 @@ class WebhookPaymentVerifierTest extends TestCase
             // WHK-17
             'voided status with zero voided' => [
                 'Voided',
+                ['total_voided' => 0],
+                ['status' => 'voided', 'amount' => 1999, 'total_captured' => 0,
+                    'total_refunded' => 0, 'total_voided' => 0],
+                null,
+            ],
+            // WHK-17
+            'padded upper case voided status with zero voided' => [
+                ' VOIDED ',
                 ['total_voided' => 0],
                 ['status' => 'voided', 'amount' => 1999, 'total_captured' => 0,
                     'total_refunded' => 0, 'total_voided' => 0],

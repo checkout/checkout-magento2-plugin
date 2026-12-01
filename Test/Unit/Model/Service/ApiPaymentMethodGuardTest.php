@@ -67,8 +67,10 @@ class ApiPaymentMethodGuardTest extends TestCase
     {
         // PLC-25
         $this->methodHandler->method('has')->with('checkoutcom_foreign')->willReturn(true);
-        $this->methodHandler->method('get')->with('checkoutcom_foreign')
-            ->willReturn($this->createStub(AbstractMethod::class));
+        $method = $this->createMethod(AbstractMethod::class);
+        $method->expects($this->never())->method('isActive');
+        $method->expects($this->never())->method('isAvailable');
+        $this->methodHandler->method('get')->with('checkoutcom_foreign')->willReturn($method);
         $this->specificationFactory->expects($this->never())->method('create');
 
         $this->assertFalse($this->guard->isAllowed('checkoutcom_foreign', $this->createQuote(5)));
