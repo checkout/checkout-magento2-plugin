@@ -18,29 +18,28 @@ declare(strict_types=1);
  */
 namespace CheckoutCom\Magento2\Block\Paypal\Review;
 
-use CheckoutCom\Magento2\Controller\Paypal\Review;
 use CheckoutCom\Magento2\Model\Methods\PaypalMethod;
+use CheckoutCom\Magento2\Model\Service\PaypalContextIdResolver;
 use Magento\Checkout\Model\Session;
-use Magento\Framework\App\RequestInterface;
 use Magento\Framework\View\Element\Template;
 use \Magento\Framework\View\Element\Template\Context as TemplateContext;
 
 class PlaceOrderButton extends Template
 {
     protected Session $checkoutSession;
-    protected RequestInterface $request;
+    protected PaypalContextIdResolver $paypalContextIdResolver;
     protected PaypalMethod $paypalMethod;
 
     public function __construct(
         TemplateContext $context,
         Session $checkoutSession,
-        RequestInterface $request,
+        PaypalContextIdResolver $paypalContextIdResolver,
         PaypalMethod $paypalMethod,
         array $data = []
     ) {
         parent::__construct($context, $data);
         $this->checkoutSession = $checkoutSession;
-        $this->request = $request;
+        $this->paypalContextIdResolver = $paypalContextIdResolver;
         $this->paypalMethod = $paypalMethod;
     }
 
@@ -61,8 +60,6 @@ class PlaceOrderButton extends Template
 
     public function getContextId(): string
     {
-        $paymentContextId = (string)$this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER);
-
-        return preg_match(Review::PAYMENT_CONTEXT_ID_PATTERN, $paymentContextId) ? $paymentContextId : '';
+        return $this->paypalContextIdResolver->resolve();
     }
 }

@@ -22,6 +22,7 @@ namespace CheckoutCom\Magento2\Controller\Paypal;
 use CheckoutCom\Magento2\Helper\Logger;
 use CheckoutCom\Magento2\Model\Methods\PaypalMethod;
 use CheckoutCom\Magento2\Model\Service\PaymentContextRequestService;
+use CheckoutCom\Magento2\Model\Service\PaypalContextIdResolver;
 use Magento\Checkout\Model\Session;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\RequestInterface;
@@ -43,10 +44,6 @@ class Review implements HttpGetActionInterface
 {
     public const PAYMENT_CONTEXT_ID_PARAMETER = 'contextId';
     public const SHIPPING_METHOD_PARAMETER = 'method_code';
-    /**
-     * Allowed format of a Checkout.com payment context id
-     */
-    public const PAYMENT_CONTEXT_ID_PATTERN = '/^pct_[a-z0-9]+$/D';
 
     protected ResultFactory $resultFactory;
     protected ManagerInterface $messageManager;
@@ -59,6 +56,7 @@ class Review implements HttpGetActionInterface
     protected PaypalMethod $paypalMethod;
     protected CartRepositoryInterface $cartRepository;
     protected Logger $logger;
+    protected PaypalContextIdResolver $paypalContextIdResolver;
 
     public function __construct(
         ResultFactory $resultFactory,
@@ -71,7 +69,8 @@ class Review implements HttpGetActionInterface
         PaymentInterfaceFactory $paymentInterfaceFactory,
         PaypalMethod $paypalMethod,
         CartRepositoryInterface $cartRepository,
-        Logger $logger
+        Logger $logger,
+        PaypalContextIdResolver $paypalContextIdResolver
     ) {
         $this->resultFactory = $resultFactory;
         $this->request = $request;
@@ -84,6 +83,7 @@ class Review implements HttpGetActionInterface
         $this->paypalMethod = $paypalMethod;
         $this->cartRepository = $cartRepository;
         $this->logger = $logger;
+        $this->paypalContextIdResolver = $paypalContextIdResolver;
     }
 
     /**
@@ -95,10 +95,7 @@ class Review implements HttpGetActionInterface
 
         $quote = $this->checkoutSession->getQuote();
         $redirectToCart = false;
-        $paymentContextId = (string)$this->request->getParam(self::PAYMENT_CONTEXT_ID_PARAMETER);
-        if (!preg_match(self::PAYMENT_CONTEXT_ID_PATTERN, $paymentContextId)) {
-            $paymentContextId = '';
-        }
+        $paymentContextId = $this->paypalContextIdResolver->resolve();
 
         // Check quote
         if (!$quote || ($quote && !$quote->getId())) {
