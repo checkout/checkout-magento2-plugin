@@ -382,7 +382,7 @@ class V3 implements V3Interface
             }
 
             // Create an order
-            $order = $this->orderHandler->setMethodId($methodId)->handleOrder($this->quote);
+            $order = $this->orderHandler->setMethodId($methodId)->handleOrder($this->quote, false, true);
         }
 
         return $order;

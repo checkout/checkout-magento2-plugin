@@ -209,8 +209,10 @@ class CardPaymentMethod extends AbstractMethod
         $api = $this->apiHandler->init($storeCode, ScopeInterface::SCOPE_STORE);
 
         if (!$quote) {
-            // Get the quote
-            $quote = $this->quoteHandler->getQuote();
+            // Never fall back to the checkout session quote: it may not be the quote of the order being paid
+            $this->ckoLogger->write(sprintf('Card payment request without quote for order %s', $reference));
+
+            throw new LocalizedException(__('The payment could not be processed.'));
         }
 
         // Set the token source

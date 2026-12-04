@@ -509,7 +509,7 @@ class V2 extends Action
             }
 
             // Create an order
-            $order = $this->orderHandler->setMethodId(self::PAYMENT_METHOD)->handleOrder($this->quote);
+            $order = $this->orderHandler->setMethodId(self::PAYMENT_METHOD)->handleOrder($this->quote, false, true);
         }
 
         return $order;
