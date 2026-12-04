@@ -260,9 +260,9 @@ class V3 implements V3Interface
 
         // Get the payment
         $response = $this->getPaymentResponse($order, $amount, $currency, $reference);
-        $isValidResponse = $this->api->isValidResponse($response);
+        $isApprovedPayment = $this->api->isApprovedPayment($response);
 
-        if ($isValidResponse) {
+        if ($isApprovedPayment) {
             // From now on the order must not be rolled back: the gateway accepted the payment
             $this->isPaymentAccepted = true;
 
@@ -283,9 +283,9 @@ class V3 implements V3Interface
             }
 
             // Update the result
-            $this->result['success'] = $isValidResponse;
+            $this->result['success'] = true;
         } else {
-            // Payment failed
+            // Payment failed (including a declined payment answered with a successful HTTP code)
             if (isset($response['response_code'])) {
                 $this->result['error_message'][] = $this->paymentErrorHandler->getErrorMessage(
                     $response['response_code']
@@ -301,6 +301,11 @@ class V3 implements V3Interface
                     $this->result['error_message'],
                     $response->getErrors()
                 );
+            }
+
+            // A declined payment has no error from the SDK: give a generic reason
+            if (empty($this->result['error_message'])) {
+                $this->result['error_message'][] = __('The payment was declined by the gateway.');
             }
 
             if ($this->data->getFailureUrl()) {
@@ -431,7 +436,7 @@ class V3 implements V3Interface
 
         // Only reuse an existing payment if it was made for this very order
         $response = $this->api->getPaymentDetails((string)$sessionId);
-        if (!$this->apiPaymentSessionGuard->matchesOrder($response, $order)) {
+        if (!$this->apiPaymentSessionGuard->matchesOrder($response, $order, true)) {
             $this->result['error_message'][] = __('The payment does not match the order.');
 
             return [];

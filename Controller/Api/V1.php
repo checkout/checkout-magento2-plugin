@@ -139,7 +139,7 @@ class V1 extends Action
 
                     // Process the response
                     $api = $this->apiHandler->init($storeCode, ScopeInterface::SCOPE_STORE);
-                    if ($api->isValidResponse($response)) {
+                    if ($api->isApprovedPayment($response)) {
                         // From now on the order must not be rolled back: the gateway accepted the payment
                         $this->isPaymentAccepted = true;
 
