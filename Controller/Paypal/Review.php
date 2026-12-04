@@ -43,6 +43,10 @@ class Review implements HttpGetActionInterface
 {
     public const PAYMENT_CONTEXT_ID_PARAMETER = 'contextId';
     public const SHIPPING_METHOD_PARAMETER = 'method_code';
+    /**
+     * Allowed format of a Checkout.com payment context id
+     */
+    public const PAYMENT_CONTEXT_ID_PATTERN = '/^pct_[a-z0-9]+$/D';
 
     protected ResultFactory $resultFactory;
     protected ManagerInterface $messageManager;
@@ -91,7 +95,10 @@ class Review implements HttpGetActionInterface
 
         $quote = $this->checkoutSession->getQuote();
         $redirectToCart = false;
-        $paymentContextId = $this->request->getParam(self::PAYMENT_CONTEXT_ID_PARAMETER);
+        $paymentContextId = (string)$this->request->getParam(self::PAYMENT_CONTEXT_ID_PARAMETER);
+        if (!preg_match(self::PAYMENT_CONTEXT_ID_PATTERN, $paymentContextId)) {
+            $paymentContextId = '';
+        }
 
         // Check quote
         if (!$quote || ($quote && !$quote->getId())) {

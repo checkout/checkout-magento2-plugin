@@ -61,9 +61,16 @@ class ShippingMethod extends Template
     public function getShippingMethodUpdateUrl(QuoteRate $carrierRate): string
     {
         return $this->url->getUrl('checkoutcom/paypal/saveExpressShippingMethod', [
-            Review::PAYMENT_CONTEXT_ID_PARAMETER => $this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER),
+            Review::PAYMENT_CONTEXT_ID_PARAMETER => $this->getContextId(),
             Review::SHIPPING_METHOD_PARAMETER => $carrierRate->getCode()
         ]);
+    }
+
+    public function getContextId(): string
+    {
+        $paymentContextId = (string)$this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER);
+
+        return preg_match(Review::PAYMENT_CONTEXT_ID_PATTERN, $paymentContextId) ? $paymentContextId : '';
     }
 
     public function isCurrentShippingRate(QuoteRate $carrierRate): bool

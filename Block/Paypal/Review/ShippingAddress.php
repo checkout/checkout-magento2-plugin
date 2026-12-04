@@ -157,7 +157,14 @@ class ShippingAddress extends CustomerAddressEdit
     public function getSaveUrl(): string
     {
         return $this->url->getUrl('checkoutcom/paypal/saveExpressShippingAddress', [
-            Review::PAYMENT_CONTEXT_ID_PARAMETER => $this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER)
+            Review::PAYMENT_CONTEXT_ID_PARAMETER => $this->getContextId()
         ]);
+    }
+
+    public function getContextId(): string
+    {
+        $paymentContextId = (string)$this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER);
+
+        return preg_match(Review::PAYMENT_CONTEXT_ID_PATTERN, $paymentContextId) ? $paymentContextId : '';
     }
 }

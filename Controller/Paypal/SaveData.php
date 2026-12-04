@@ -85,7 +85,10 @@ class SaveData
         $quote = $this->checkoutSession->getQuote();
         $redirectToCart = false;
 
-        $paymentContextId = $this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER);
+        $paymentContextId = (string)$this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER);
+        if (!preg_match(Review::PAYMENT_CONTEXT_ID_PATTERN, $paymentContextId)) {
+            $paymentContextId = '';
+        }
 
         // Check quote
         if (!$quote || ($quote && !$quote->getId())) {

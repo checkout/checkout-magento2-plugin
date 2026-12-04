@@ -61,6 +61,8 @@ class PlaceOrderButton extends Template
 
     public function getContextId(): string
     {
-        return (string)$this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER);
+        $paymentContextId = (string)$this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER);
+
+        return preg_match(Review::PAYMENT_CONTEXT_ID_PATTERN, $paymentContextId) ? $paymentContextId : '';
     }
 }
