@@ -44,6 +44,15 @@ use Magento\Store\Model\StoreManagerInterface;
 class PaymentContextRequestService
 {
     /**
+     * Checkout session key holding the payment context ids created for the current quote
+     */
+    private const SESSION_PAYMENT_CONTEXTS_KEY = 'checkoutcom_payment_contexts';
+    /**
+     * Maximum number of payment context ids kept in session for a quote
+     */
+    private const MAX_STORED_PAYMENT_CONTEXTS = 10;
+
+    /**
      * Should we set the shipping fils as an item line (if no it's used on "processing" request part)
      */
     protected bool $setShippingFeesAsItem = false;
@@ -124,13 +133,43 @@ class PaymentContextRequestService
         $storeCode = $this->storeManager->getStore($quote->getStoreId())->getCode();
         $api = $this->apiHandlerService->init($storeCode, ScopeInterface::SCOPE_STORE);
 
-        return $api->getCheckoutApi()
+        $response = $api->getCheckoutApi()
             ->getPaymentContextsClient()
             ->createPaymentContexts($request);
+
+        if (!empty($response['id']) && is_string($response['id'])) {
+            $this->storePaymentContextId($response['id'], (int)$quote->getId());
+        }
+
+        return $response;
+    }
+
+    /**
+     * Check that the given payment context id has been created for the current checkout session quote
+     */
+    public function isPaymentContextIdAllowed(string $paymentContextId): bool
+    {
+        $quoteId = (int)$this->getQuote()->getId();
+        $storedContexts = $this->checkoutSession->getData(self::SESSION_PAYMENT_CONTEXTS_KEY);
+        if ($paymentContextId === ''
+            || !$quoteId
+            || !is_array($storedContexts)
+            || (int)($storedContexts['quote_id'] ?? 0) !== $quoteId
+        ) {
+            return false;
+        }
+
+        return in_array($paymentContextId, $storedContexts['ids'] ?? [], true);
     }
 
     public function getPaymentContextById(string $paymentContextId, int $storeId, ?bool $refreshQuote = false, ?PaymentInterface $paymentMethod = null): array
     {
+        if (!$this->isPaymentContextIdAllowed($paymentContextId)) {
+            $this->ckoLogger->write('Payment context id rejected: not created for the current quote');
+
+            return [];
+        }
+
         $storeCode = $this->storeManager->getStore($storeId)->getCode();
         $api = $this->apiHandlerService->init($storeCode, ScopeInterface::SCOPE_STORE);
         try {
@@ -287,6 +326,29 @@ class PaymentContextRequestService
         }
 
         return $items;
+    }
+
+    /**
+     * Remember a payment context id created for the given quote in the checkout session
+     */
+    private function storePaymentContextId(string $paymentContextId, int $quoteId): void
+    {
+        $storedContexts = $this->checkoutSession->getData(self::SESSION_PAYMENT_CONTEXTS_KEY);
+        $ids = [];
+        if (is_array($storedContexts) && (int)($storedContexts['quote_id'] ?? 0) === $quoteId) {
+            $ids = $storedContexts['ids'] ?? [];
+        }
+
+        $ids[] = $paymentContextId;
+        $ids = array_slice(array_values(array_unique($ids)), -self::MAX_STORED_PAYMENT_CONTEXTS);
+
+        $this->checkoutSession->setData(
+            self::SESSION_PAYMENT_CONTEXTS_KEY,
+            [
+                'quote_id' => $quoteId,
+                'ids' => $ids,
+            ]
+        );
     }
 
     private function getQuote(): CartInterface
