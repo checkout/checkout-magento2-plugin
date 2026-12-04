@@ -28,8 +28,8 @@ use Magento\Framework\Serialize\SerializerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Submits Flow payment for the last placed order. Called from frontend handleSubmit.
- * The client-provided reference is informational only: the order reference is read server side.
+ * Submits Flow payment for the order placed by PlaceFlowOrder. Called from frontend handleSubmit.
+ * The order is loaded from the reference, then checked against the shopper's Flow session.
  */
 class Submit extends Action implements HttpPostActionInterface
 {

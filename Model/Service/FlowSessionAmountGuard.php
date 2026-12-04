@@ -54,9 +54,10 @@ class FlowSessionAmountGuard
     /**
      * True when an amount was recorded for the session and differs from $amount.
      *
-     * A session without a recorded amount is let through: its currency is still checked by
-     * FlowSessionCurrencyGuard, which refuses unknown sessions, so this only spares the sessions
-     * prepared before this tracking was deployed.
+     * A session without a recorded amount is let through. Amount and currency are recorded together
+     * by FlowPrepareService (same request, same eviction), and both PlaceFlowOrder and
+     * FlowSubmitOrderGuard refuse a session without a recorded currency, so this only spares the
+     * sessions prepared before this tracking was deployed.
      */
     public function hasAmountChanged(?string $sessionId, int $amount): bool
     {
