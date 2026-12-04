@@ -30,7 +30,7 @@ class PaypalContextIdResolver
     /**
      * Allowed format of a Checkout.com payment context id
      */
-    public const PAYMENT_CONTEXT_ID_PATTERN = '/^pct_[a-z0-9]{26}$/D';
+    public const PAYMENT_CONTEXT_ID_PATTERN = '/^pct_[a-z0-9]{20,64}$/D';
 
     public function __construct(
         private readonly RequestInterface $request
