@@ -38,6 +38,7 @@ class GeneralSettings extends AbstractSettingsProvider {
     public const CONFIG_ENABLE_WEBHOOK_TABLE = 'settings/checkoutcom_configuration/webhooks_table_enabled';
     public const CONFIG_ENABLE_WEBHOOK_TABLE_CLEAN = 'settings/checkoutcom_configuration/webhooks_table_clean_enabled';
     public const CONFIG_CLEAN_WEBHOOK_ON = 'settings/checkoutcom_configuration/webhooks_webhook_clean';
+    public const CONFIG_ALLOWED_CALLBACK_ORIGINS = 'settings/checkoutcom_configuration/allowed_callback_origins';
 
     public function isEnabled(?string $websiteCode): string
     {
@@ -150,5 +151,24 @@ class GeneralSettings extends AbstractSettingsProvider {
             self::CONFIG_CLEAN_WEBHOOK_ON,
             $websiteCode,
         );
+    }
+
+    /**
+     * Extra origins accepted for API success / failure URLs (headless front)
+     *
+     * Configured one per line or comma separated.
+     *
+     * @param string|null $websiteCode
+     *
+     * @return string[]
+     */
+    public function getAllowedCallbackOrigins(?string $websiteCode): array
+    {
+        $value = (string)$this->getWebsiteLevelConfiguration(
+            self::CONFIG_ALLOWED_CALLBACK_ORIGINS,
+            $websiteCode,
+        );
+
+        return array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', $value) ?: [])));
     }
 }
