@@ -408,9 +408,7 @@ class QuoteHandlerService
 
                 // The product must be assigned to the current website and enabled for the current store
                 if (!$this->isAvailableInStore($product, $store)) {
-                    throw new NoSuchEntityException(
-                        __('The product that was requested doesn\'t exist. Verify the product and try again.')
-                    );
+                    throw $this->createProductNotFoundException();
                 }
 
                 // Magento resolves the selected variation without checking its website or status
@@ -419,10 +417,18 @@ class QuoteHandlerService
                         $item['super_attribute'],
                         $product
                     );
-                    if ($variation !== null && !$this->isAvailableInStore($variation, $store)) {
-                        throw new NoSuchEntityException(
-                            __('The product that was requested doesn\'t exist. Verify the product and try again.')
+                    // An unknown combination returns null: addProduct() below then returns an error
+                    // message, converted into an exception, so the case needs no check here
+                    if ($variation !== null) {
+                        // Reload the variation in the current store scope so that its status is the store value
+                        $variation = $this->productRepository->getById(
+                            (int)$variation->getId(),
+                            false,
+                            (int)$store->getId()
                         );
+                        if (!$this->isAvailableInStore($variation, $store)) {
+                            throw $this->createProductNotFoundException();
+                        }
                     }
                 }
 
@@ -465,6 +471,18 @@ class QuoteHandlerService
 
         return in_array((int)$store->getWebsiteId(), $websiteIds, true)
             && (int)$product->getStatus() === ProductStatus::STATUS_ENABLED;
+    }
+
+    /**
+     * Create the exception thrown when a requested product cannot be sold in the current store
+     *
+     * @return NoSuchEntityException
+     */
+    private function createProductNotFoundException(): NoSuchEntityException
+    {
+        return new NoSuchEntityException(
+            __('The product that was requested doesn\'t exist. Verify the product and try again.')
+        );
     }
 
     /**
