@@ -43,8 +43,9 @@ class FlowSubmitOrderGuard
      * The submitted Flow session must also have been prepared by this checkout session: its currency
      * and amount are recorded together at that time, so FlowSessionAmountGuard can rely on them.
      *
-     * A client reference that differs from the order is only logged: it is ignored by the caller,
-     * so tolerating it keeps older storefront scripts working without any security impact.
+     * A client reference that differs from the order is logged as an error but not refused: the
+     * order passed the checks above, so it is the order placed for this Flow session and its total
+     * is the one charged. The client reference is never used to pick the order (CHECMAG2003-452).
      *
      * @throws Exception
      */
@@ -84,7 +85,7 @@ class FlowSubmitOrderGuard
         }
 
         if ($clientReference !== '' && $clientReference !== (string)$order->getIncrementId()) {
-            $this->logger->warning(sprintf(
+            $this->logger->error(sprintf(
                 '%s: client reference %s ignored, using order %s',
                 __METHOD__,
                 $clientReference,

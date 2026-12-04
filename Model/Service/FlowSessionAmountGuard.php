@@ -52,17 +52,13 @@ class FlowSessionAmountGuard
     }
 
     /**
-     * True when an amount was recorded for the session and differs from $amount.
-     *
-     * A session without a recorded amount is let through. Amount and currency are recorded together
-     * by FlowPrepareService (same request, same eviction), and both PlaceFlowOrder and
-     * FlowSubmitOrderGuard refuse a session without a recorded currency, so this only spares the
-     * sessions prepared before this tracking was deployed.
+     * True when the session's recorded amount differs from $amount, or when no amount was recorded.
+     * Like FlowSessionCurrencyGuard, an unknown session cannot be trusted: the shopper must reload
+     * to get a new session. Only the sessions prepared before this tracking was deployed are
+     * refused this way, since amount and currency are recorded together by FlowPrepareService.
      */
     public function hasAmountChanged(?string $sessionId, int $amount): bool
     {
-        $sessionAmount = $this->getSessionAmount($sessionId);
-
-        return $sessionAmount !== null && $sessionAmount !== $amount;
+        return $this->getSessionAmount($sessionId) !== $amount;
     }
 }

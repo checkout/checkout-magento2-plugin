@@ -148,11 +148,11 @@ class FlowSubmitService
         }
 
         $this->logger->error(sprintf(
-            '%s: amount mismatch for Flow session %s and order %s (session: %d, order: %d, gateway minor units)',
+            '%s: amount mismatch for Flow session %s and order %s (session: %s, order: %d, gateway minor units)',
             __METHOD__,
             $sessionId,
             $incrementId,
-            (int)$this->amountGuard->getSessionAmount($sessionId),
+            $this->amountGuard->getSessionAmount($sessionId) ?? 'unknown',
             $orderAmount
         ));
 

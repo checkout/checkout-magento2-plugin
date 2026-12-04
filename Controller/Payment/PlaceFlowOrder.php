@@ -155,11 +155,11 @@ class PlaceFlowOrder extends Action
 
             if ($this->amountGuard->hasAmountChanged($sessionId, $quoteAmount)) {
                 $this->errorLogger->error(sprintf(
-                    '%s: amount mismatch for Flow session %s and quote %s (session: %d, quote: %d, gateway minor units)',
+                    '%s: amount mismatch for Flow session %s and quote %s (session: %s, quote: %d, gateway minor units)',
                     __METHOD__,
                     (string)$sessionId,
                     (string)$quote->getId(),
-                    (int)$this->amountGuard->getSessionAmount($sessionId),
+                    $this->amountGuard->getSessionAmount($sessionId) ?? 'unknown',
                     $quoteAmount
                 ));
 
