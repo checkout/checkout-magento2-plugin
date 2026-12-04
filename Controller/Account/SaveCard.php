@@ -23,6 +23,7 @@ use CheckoutCom\Magento2\Model\Service\VaultHandlerService;
 use Exception;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Message\ManagerInterface;
@@ -31,7 +32,7 @@ use Magento\Framework\UrlInterface;
 /**
  * Class SaveCard
  */
-class SaveCard extends Action
+class SaveCard extends Action implements HttpPostActionInterface
 {
     /**
      * $messageManager field
@@ -75,7 +76,7 @@ class SaveCard extends Action
         }
 
         // Process the request
-        if ($this->getRequest()->isAjax() && !empty($ckoCardToken)) {
+        if ($this->getRequest()->isXmlHttpRequest() && !empty($ckoCardToken)) {
             // Save the card
             $result = $this->vaultHandler->setCardToken($ckoCardToken)
                 ->setCustomerId()

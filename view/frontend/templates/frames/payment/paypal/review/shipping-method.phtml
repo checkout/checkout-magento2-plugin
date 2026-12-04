@@ -30,22 +30,28 @@ $rates = $block->getRates();
         <?php if (!empty($rates)): ?>
             <?php foreach ($rates as $rate): ?>
                 <?php foreach ($rate as $carrierMethod): ?>
-                    <?php $isCurrentMethod = $block->isCurrentShippingRate($carrierMethod); ?>
-                    <?php if (!$isCurrentMethod): ?>
-                        <a title="<?= $escaper->escapeHtmlAttr(__('Choose this method')) ?>"
-                           class="item"
-                           href="<?= $escaper->escapeHtmlAttr($block->getShippingMethodUpdateUrl($carrierMethod)); ?>">
+                    <?php
+                    $isCurrentMethod = $block->isCurrentShippingRate($carrierMethod);
+                    // Parts are escaped individually, the formatted price is trusted HTML from the price renderer
+                    $methodLabel = $escaper->escapeHtml($carrierMethod->getCarrierTitle())
+                        . ' - ' . $escaper->escapeHtml($carrierMethod->getMethodTitle())
+                        . ' - ' . $block->getFormatedPrice($carrierMethod->getPrice());
+                    ?>
+                    <?php if ($isCurrentMethod): ?>
+                        <strong class="current item"><?= /* @noEscape */ $methodLabel ?></strong>
                     <?php else: ?>
-                        <strong class="current item">
-                    <?php endif; ?>
-                    <?= $escaper->escapeHtml($carrierMethod->getCarrierTitle()) ?> -
-                    <?= $escaper->escapeHtml($carrierMethod->getMethodTitle()) ?> -
-                    <?= /* @noEscape */
-                        $block->getFormatedPrice($carrierMethod->getPrice()) ?>
-                    <?php if (!$isCurrentMethod): ?>
-                        </a>
-                    <?php else: ?>
-                        </strong>
+                        <form method="post"
+                              class="item"
+                              action="<?= $escaper->escapeUrl($block->getShippingMethodUpdateUrl($carrierMethod)) ?>">
+                            <input type="hidden"
+                                   name="form_key"
+                                   value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+                            <button type="submit"
+                                    class="action action-link"
+                                    title="<?= $escaper->escapeHtmlAttr(__('Choose this method')) ?>">
+                                <?= /* @noEscape */ $methodLabel ?>
+                            </button>
+                        </form>
                     <?php endif; ?>
                 <?php endforeach; ?>
             <?php endforeach; ?>

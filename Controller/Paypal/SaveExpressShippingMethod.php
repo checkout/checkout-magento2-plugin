@@ -18,16 +18,18 @@ declare(strict_types=1);
 namespace CheckoutCom\Magento2\Controller\Paypal;
 
 use Exception;
-use Magento\Framework\App\Action\HttpGetActionInterface;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Redirect;
 
-class SaveExpressShippingMethod extends SaveData implements HttpGetActionInterface
+class SaveExpressShippingMethod extends SaveData implements HttpPostActionInterface
 {
     /**
      * @inheritDoc
      */
     public function execute(): Redirect
     {
+        // POST only: Magento rejects any other method with a 404 and validates the form key on the
+        // POST (unless the X-Requested-With header is present), so a third-party page cannot forge it.
         $quote = $this->checkoutSession->getQuote();
 
         $redirectToCart = $this->shouldRedirectToCart();

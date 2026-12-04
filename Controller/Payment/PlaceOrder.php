@@ -34,6 +34,7 @@ use CheckoutCom\Magento2\Model\Service\QuoteHandlerService;
 use Magento\Checkout\Model\Session;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
@@ -51,7 +52,7 @@ use Throwable;
 /**
  * Class PlaceOrder
  */
-class PlaceOrder extends Action
+class PlaceOrder extends Action implements HttpPostActionInterface
 {
     private StoreManagerInterface $storeManager;
     private JsonFactory $jsonFactory;
@@ -141,7 +142,7 @@ class PlaceOrder extends Action
             $data = $this->getRequest()->getParams();
             if (isset($data['methodId']) && !$this->isEmptyCardToken($data)) {
                 // Process the request
-                if ($this->getRequest()->isAjax() && $quote) {
+                if ($this->getRequest()->isXmlHttpRequest() && $quote) {
                     // Only a Checkout.com method available for the quote can place an order
                     if (!$this->apiPaymentMethodGuard->isAllowed((string)$data['methodId'], $quote)
                         || !$this->isAllowedApmSource($data, $quote)

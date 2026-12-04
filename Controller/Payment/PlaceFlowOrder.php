@@ -30,6 +30,7 @@ use CheckoutCom\Magento2\Provider\FlowGeneralSettings;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Sales\Api\OrderRepositoryInterface;
@@ -38,7 +39,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
-class PlaceFlowOrder extends Action
+class PlaceFlowOrder extends Action implements HttpPostActionInterface
 {
     private const METHOD_PREFIX = "checkoutcom_";
     private const FLOW_ID = "checkoutcom_flow";
@@ -101,7 +102,7 @@ class PlaceFlowOrder extends Action
                 ]);
             }
 
-            if (!$this->getRequest()->isAjax()) {
+            if (!$this->getRequest()->isXmlHttpRequest()) {
                 return $json->setData([
                     'success' => false,
                     'message' => __('The request is invalid'),

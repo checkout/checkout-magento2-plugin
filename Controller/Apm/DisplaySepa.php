@@ -29,6 +29,7 @@ use CheckoutCom\Magento2\Model\Service\QuoteHandlerService;
 use Exception;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\DataObject;
@@ -45,7 +46,7 @@ use Magento\Store\Model\StoreManagerInterface;
 /**
  * Class DisplaySepa
  */
-class DisplaySepa extends Action
+class DisplaySepa extends Action implements HttpPostActionInterface
 {
     private PageFactory $pageFactory;
     private JsonFactory $jsonFactory;
@@ -107,7 +108,7 @@ class DisplaySepa extends Action
      */
     public function isValidRequest(): bool
     {
-        return $this->getRequest()->isAjax() && $this->isValidApm() && $this->isValidTask();
+        return $this->getRequest()->isXmlHttpRequest() && $this->isValidApm() && $this->isValidTask();
     }
 
     /**
