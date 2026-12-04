@@ -25,7 +25,12 @@ use Magento\Framework\View\Helper\SecureHtmlRenderer;
 
 if ($block->isPaypalOrApplePayEnabled()):
 ?>
-<?php $serializedCheckoutConfig = $block->getProductCount() > 0 ? $block->getSerializedCheckoutConfig() : $block->getSerializedCheckoutComConfig();
+<?php
+// Quote data (masked cart id, customer, addresses) is only rendered when the layout opts in on a non cacheable page.
+// Cacheable pages get the static Checkout.com config, quote data comes from the private "cart" customer-data section.
+$serializedCheckoutConfig = $block->getData('render_quote_data') && $block->getProductCount() > 0
+    ? $block->getSerializedCheckoutConfig()
+    : $block->getSerializedCheckoutComConfig();
 $scriptString = <<<script
         window.checkoutConfig = {$serializedCheckoutConfig};
         // Create aliases for customer.js model from customer module

@@ -48,6 +48,16 @@
         let totalsBreakdown = null;
         const $applePayButton = $(button);
 
+        // The login check at the Apple Pay click relies on the "customer" section: its "firstname"
+        // is the indirect login indicator (the Customer model is empty on cached pages). Refresh the
+        // section early so a logged-in customer is not shown the authentication popup if it is stale
+        // or still missing at click time (an async reload at click would break the Apple Pay user gesture).
+        // Only reload when the section is expired or absent: a guest has no "firstname" by design, so
+        // reloading on an empty "firstname" would trigger a useless AJAX call on every button init.
+        if (!Customer.isLoggedIn() && customerData.getExpiredSectionNames().indexOf('customer') !== -1) {
+            customerData.reload(['customer'], false);
+        }
+
         //  Check Apple Pay is enabled for the merchant
         if (typeof checkoutConfig["checkoutcom_apple_pay"] !== 'undefined') {
             // If Apple Pay is enabled on the cart inject the button
@@ -100,7 +110,9 @@
                 // Build the payment request
                 if (ApplePayUtilities.getIsVirtual()) {
                     // User must be signed in for virtual orders
-                    if(!Customer.isLoggedIn()) {
+                    // Customer model is empty on cacheable pages, the "customer" section knows the login state:
+                    // its "firstname" is only an indirect login indicator, refreshed at init if stale
+                    if(!Customer.isLoggedIn() && !customerData.get('customer')().firstname) {
                         AuthPopup.showModal();
                         return;
                     }
