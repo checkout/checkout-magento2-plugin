@@ -94,3 +94,9 @@
     object-fit: contain;
     display: block;
 }
+
+/* Flow session being renewed (totals, country or email change): payments are blocked until it is ready */
+.cko-flow-renewing {
+    opacity: 0.5;
+    pointer-events: none;
+}

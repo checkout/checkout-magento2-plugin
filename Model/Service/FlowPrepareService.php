@@ -113,6 +113,7 @@ class FlowPrepareService
 
         if (!empty($responseAPI['id'])) {
             $this->rememberSessionCurrency($responseAPI['id'], $payload->currency);
+            $this->rememberSessionAmount($responseAPI['id'], (int)round((float)$payload->amount));
             $this->rememberSessionAttemptId(
                 $responseAPI['id'],
                 $payload->metadata[FlowPaymentAttemptService::ATTEMPT_ID_KEY] ?? null
@@ -145,6 +146,24 @@ class FlowPrepareService
         }
 
         $this->checkoutSession->setFlowSessionCurrencies($sessions);
+    }
+
+    /**
+     * Record which amount (in gateway minor units) a Flow payment session was created with, so
+     * PlaceFlowOrder (quote total) and FlowSubmitService (order total) can refuse a payment whose
+     * total no longer matches it (e.g. the basket changed after the session was created and the
+     * session was not recreated).
+     */
+    private function rememberSessionAmount(string $sessionId, int $amount): void
+    {
+        $sessions = $this->checkoutSession->getFlowSessionAmounts() ?? [];
+        $sessions[$sessionId] = $amount;
+
+        if (count($sessions) > self::MAX_TRACKED_SESSIONS) {
+            $sessions = array_slice($sessions, -self::MAX_TRACKED_SESSIONS, null, true);
+        }
+
+        $this->checkoutSession->setFlowSessionAmounts($sessions);
     }
 
     /**

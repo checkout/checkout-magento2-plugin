@@ -24,10 +24,9 @@ define(
         "CheckoutCom_Magento2/js/common/view/payment/utilities",
         'Magento_Checkout/js/model/payment/additional-validators',
         'Magento_Checkout/js/model/full-screen-loader',
-        'Magento_Checkout/js/model/step-navigator',
-        'Magento_Checkout/js/model/quote',
+        'Magento_Checkout/js/model/step-navigator'
     ],
-    function ($, ko, Component, Customer, Url, FlowLoader, Utilities, AdditionalValidators, FullScreenLoader, StepNavigator, Quote) {
+    function ($, ko, Component, Customer, Url, FlowLoader, Utilities, AdditionalValidators, FullScreenLoader, StepNavigator) {
         'use strict';
         window.checkoutConfig.reloadOnBillingAddress = true;
         const METHOD_ID = 'checkoutcom_flow';
@@ -68,9 +67,6 @@ define(
                  * @return {exports}
                  */
                 initialize: function () {
-                    window.currentGrandTotal = Quote.totals().base_grand_total;
-                    window.currentQuoteCurrency = Quote.totals().quote_currency_code;
-
                     this._super();
 
                     // When the shopper switches radio, show that method's container, lazily mount it,
@@ -121,21 +117,8 @@ define(
                         }
                     });
 
-                    Quote.totals.subscribe(() => {
-                        const totals = Quote.totals();
-                        const newGrandTotal = totals.base_grand_total;
-                        const newCurrency = totals.quote_currency_code;
-                        // base_grand_total alone misses a pure currency switch (it stays the
-                        // same amount in base currency), so it would leave the Flow session
-                        // bound to the old currency at Checkout.com.
-                        const hasChanged = newGrandTotal !== window.currentGrandTotal || newCurrency !== window.currentQuoteCurrency;
-
-                        if (Utilities.methodIsSelected(METHOD_ID) && hasChanged) {
-                            this.reloadFlow();
-                            window.currentGrandTotal = newGrandTotal;
-                            window.currentQuoteCurrency = newCurrency;
-                        }
-                    }, null, 'change');
+                    // Totals changes (amount, currency) recreate the shared session in FlowLoader,
+                    // for every Flow method, not only this one.
                 },
 
                 /**
@@ -170,7 +153,17 @@ define(
                     return window.checkoutConfig.payment.checkoutcom_magento2.checkoutcom_data.images_path;
                 },
 
+                /**
+                 * True while the shared Flow session is being renewed (totals, country or email
+                 * change): the template blocks the components and the Place Order button meanwhile.
+                 */
+                isFlowRenewing: FlowLoader.isRenewing,
+
                 placeOrder: function () {
+                    if (FlowLoader.isRenewing()) {
+                        return;
+                    }
+
                     // The "Place Order" button only drives the card component.
                     // Google Pay / Apple Pay render their own native buttons and submit themselves.
                     if (Utilities.methodIsSelected(METHOD_ID) && this.flowComponents?.card) {
@@ -307,6 +300,8 @@ define(
                  */
                 sharedComponentOptions: function (extraOptions) {
                     return {
+                        // Components with their own pay button (APMs) do not start while the session is renewed
+                        handleClick: () => ({ continue: !FlowLoader.isRenewing() }),
                         handleSubmit: (_self, submitData) => this.submitPaymentWithReference(_self, submitData),
                         onPaymentCompleted: (_self, paymentResponse) => {
                             if (paymentResponse.status === "Approved") {
@@ -433,7 +428,7 @@ define(
                         try {
                             const component = this.checkout.create(wallet.type, this.sharedComponentOptions({
                                 showPayButton: true,
-                                handleClick: () => ({ continue: AdditionalValidators.validate() })
+                                handleClick: () => ({ continue: !FlowLoader.isRenewing() && AdditionalValidators.validate() })
                             }));
                             const available = typeof component.isAvailable === 'function'
                                 ? await component.isAvailable()
@@ -628,6 +623,14 @@ define(
                         selectedMethod: selectedType,
                         session_id: self.paymentSessionId
                     };
+
+                    // Last check for a component started just before the renewal: the server would
+                    // refuse a payment on the previous session anyway
+                    if (FlowLoader.isRenewing()) {
+                        FullScreenLoader.stopLoader();
+
+                        return Promise.reject(new Error('Flow session is being renewed'));
+                    }
 
                     if (!AdditionalValidators.validate()) {
                         FullScreenLoader.stopLoader();
