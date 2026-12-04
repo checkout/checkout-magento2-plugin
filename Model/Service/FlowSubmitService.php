@@ -23,8 +23,6 @@ use CheckoutCom\Magento2\Provider\AccountSettings;
 use CheckoutCom\Magento2\Provider\FlowGeneralSettings;
 use Exception;
 use Magento\Checkout\Model\Session as CheckoutSession;
-use Magento\Sales\Api\Data\OrderInterface;
-use Magento\Sales\Model\OrderFactory;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -46,26 +44,25 @@ class FlowSubmitService
         private readonly FlowSessionCurrencyGuard $currencyGuard,
         private readonly FlowSubmitOrderGuard $orderGuard,
         private readonly LoggerInterface $logger,
-        private readonly OrderFactory $orderFactory,
         private readonly PriceFormatter $priceFormatter,
         private readonly StoreManagerInterface $storeManager
     ) {
     }
 
     /**
-     * Submit payment session to Checkout.com with session_data, the amount and the reference
-     * (increment id) of the order the shopper just placed.
+     * Submit payment session to Checkout.com with session_data and the reference (increment id)
+     * of the session's last real order. The client-provided reference is never forwarded.
      *
      * @throws Exception
      */
     public function submit(string $sessionId, string $sessionData, string $clientReference = ''): array
     {
-        $order = $this->getOrderToSubmit($clientReference);
+        $order = $this->checkoutSession->getLastRealOrder();
         if (!$order || !$order->getEntityId()) {
             throw new Exception(__('Order not found. Please try again.')->render());
         }
 
-        $this->orderGuard->assertSubmittable($order, $sessionId);
+        $this->orderGuard->assertSubmittable($order, $sessionId, $clientReference);
 
         try {
             $storeCode = $this->storeManager->getStore()->getCode();
@@ -106,33 +103,6 @@ class FlowSubmitService
         $client = $api->getCheckoutApi()->getPaymentSessionsClient();
 
         return $client->submitPaymentSession($sessionId, $request);
-    }
-
-    /**
-     * Order returned by PlaceFlowOrder (its increment id is the reference sent by the storefront),
-     * loaded in the current store. The checkout session's last real order is not reliable: a
-     * concurrent request can save an older copy of the session back and lose the update made when
-     * the order was placed, leaving it on the shopper's previous order.
-     *
-     * The reference comes from the client, so FlowSubmitOrderGuard then makes sure the order belongs
-     * to this shopper: it must be bound to the submitted Flow session, itself prepared by this
-     * checkout session. The last real order is only kept for storefront scripts sending no reference.
-     */
-    private function getOrderToSubmit(string $clientReference): ?OrderInterface
-    {
-        if ($clientReference === '') {
-            return $this->checkoutSession->getLastRealOrder();
-        }
-
-        try {
-            $storeId = (int)$this->storeManager->getStore()->getId();
-        } catch (Exception $exception) {
-            $this->logger->error(sprintf('%s: %s', __METHOD__, $exception->getMessage()));
-
-            return null;
-        }
-
-        return $this->orderFactory->create()->loadByIncrementIdAndStoreId($clientReference, $storeId);
     }
 
     /**

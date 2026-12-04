@@ -23,9 +23,9 @@ use Magento\Sales\Model\Order;
 use Psr\Log\LoggerInterface;
 
 /**
- * Makes sure a Flow submit targets an order of the current shopper that is still awaiting payment
- * and that was placed for the submitted Flow session. Without it, the amount (taken from the order)
- * and the Flow session could belong to different orders, or to another shopper's order.
+ * Makes sure a Flow submit targets an order that is still awaiting payment and that was placed
+ * for the submitted Flow session. Without it, the amount (taken from the last real order) and the
+ * Flow session could belong to different orders.
  */
 class FlowSubmitOrderGuard
 {
@@ -40,12 +40,15 @@ class FlowSubmitOrderGuard
      * Each Flow placement creates a new order bound to the session used at that moment, so a
      * legitimate retry (new session or not) always submits on a freshly bound order.
      *
-     * The order is loaded from a client-provided reference, so it only belongs to this shopper when
-     * the submitted Flow session was prepared by this checkout session and the order is bound to it.
+     * The submitted Flow session must also have been prepared by this checkout session: its currency
+     * and amount are recorded together at that time, so FlowSessionAmountGuard can rely on them.
+     *
+     * A client reference that differs from the order is only logged: it is ignored by the caller,
+     * so tolerating it keeps older storefront scripts working without any security impact.
      *
      * @throws Exception
      */
-    public function assertSubmittable(OrderInterface $order, string $sessionId): void
+    public function assertSubmittable(OrderInterface $order, string $sessionId, string $clientReference = ''): void
     {
         if ($this->currencyGuard->getSessionCurrency($sessionId) === null) {
             $this->logger->error(sprintf(
@@ -78,6 +81,15 @@ class FlowSubmitOrderGuard
             ));
 
             throw new Exception(__('The payment session does not match the order. Please try again.')->render());
+        }
+
+        if ($clientReference !== '' && $clientReference !== (string)$order->getIncrementId()) {
+            $this->logger->warning(sprintf(
+                '%s: client reference %s ignored, using order %s',
+                __METHOD__,
+                $clientReference,
+                (string)$order->getIncrementId()
+            ));
         }
     }
 }
