@@ -29,6 +29,7 @@ use Checkout\Tokens\ApplePayTokenRequest;
 use CheckoutCom\Magento2\Gateway\Config\Config;
 use CheckoutCom\Magento2\Helper\Logger as MagentoLoggerHelper;
 use CheckoutCom\Magento2\Helper\Utilities;
+use CheckoutCom\Magento2\Model\Service\ApiFailureUrlToken;
 use CheckoutCom\Magento2\Model\Service\ApiHandlerService;
 use CheckoutCom\Magento2\Model\Service\OnlineCaptureGuard;
 use CheckoutCom\Magento2\Model\Service\QuoteHandlerService;
@@ -119,6 +120,7 @@ class ApplePayMethod extends AbstractMethod
     private QuoteHandlerService $quoteHandler;
     private MagentoLoggerHelper $ckoLogger;
     private Json $json;
+    private ApiFailureUrlToken $apiFailureUrlToken;
 
     public function __construct(
         Session $backendAuthSession,
@@ -130,6 +132,7 @@ class ApplePayMethod extends AbstractMethod
         QuoteHandlerService $quoteHandler,
         MagentoLoggerHelper $ckoLogger,
         Json $json,
+        ApiFailureUrlToken $apiFailureUrlToken,
         Context $context,
         Registry $registry,
         ExtensionAttributesFactory $extensionFactory,
@@ -167,6 +170,7 @@ class ApplePayMethod extends AbstractMethod
         $this->quoteHandler = $quoteHandler;
         $this->ckoLogger = $ckoLogger;
         $this->json = $json;
+        $this->apiFailureUrlToken = $apiFailureUrlToken;
     }
 
     /**
@@ -257,6 +261,10 @@ class ApplePayMethod extends AbstractMethod
         $request->reference = $reference;
         $request->success_url = $this->getSuccessUrl($data, $isApiOrder);
         $request->failure_url = $this->getFailureUrl($data, $isApiOrder);
+        if ($isApiOrder) {
+            // An API order has no checkout session: sign the URL so that payment/fail can check the caller owns it
+            $request->failure_url = $this->apiFailureUrlToken->addToUrl($request->failure_url, $reference);
+        }
         $request->description = __('Payment request from %1', $this->config->getStoreName())->render();
         $request->customer = $api->createCustomer($quote);
         $request->payment_type = 'Regular';
