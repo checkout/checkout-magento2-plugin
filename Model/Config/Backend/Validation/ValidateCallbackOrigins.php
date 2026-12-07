@@ -113,6 +113,7 @@ class ValidateCallbackOrigins extends Value
      */
     private function isOrigin(string $entry): bool
     {
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction -- the origin checks rely on the native parser output
         $parts = parse_url($entry);
         if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
             return false;

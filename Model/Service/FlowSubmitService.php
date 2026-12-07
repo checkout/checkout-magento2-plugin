@@ -24,6 +24,7 @@ use CheckoutCom\Magento2\Provider\FlowGeneralSettings;
 use Exception;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\OrderFactory;
 use Magento\Store\Model\ScopeInterface;
@@ -230,7 +231,7 @@ class FlowSubmitService
      * not recreated). The submit amount overrides the session amount at Checkout.com, so sending it
      * through would charge an amount the shopper did not confirm in the payment component.
      *
-     * @throws Exception
+     * @throws LocalizedException
      */
     private function assertSessionAmountMatches(string $sessionId, int $orderAmount, string $incrementId): void
     {
@@ -247,8 +248,8 @@ class FlowSubmitService
             $orderAmount
         ));
 
-        throw new Exception(
-            __('The order total has changed since payment was initialized. Please refresh the page and try again.')->render()
+        throw new LocalizedException(
+            __('The order total has changed since payment was initialized. Please refresh the page and try again.')
         );
     }
 }

@@ -157,6 +157,7 @@ class CallbackUrlValidator
      */
     private function getOrigin(string $url): ?string
     {
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction -- the origin checks rely on the native parser output
         $parts = parse_url($url);
         if (!is_array($parts) || !isset($parts['scheme'], $parts['host']) || isset($parts['user'])) {
             return null;
