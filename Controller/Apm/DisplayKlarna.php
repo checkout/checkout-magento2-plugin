@@ -30,6 +30,7 @@ use CheckoutCom\Magento2\Model\Service\ShopperHandlerService;
 use Exception;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Exception\LocalizedException;
@@ -42,7 +43,7 @@ use Magento\Store\Model\StoreManagerInterface;
 /**
  * Class DisplayKlarna
  */
-class DisplayKlarna extends Action
+class DisplayKlarna extends Action implements HttpPostActionInterface
 {
     protected ?AddressInterface $billingAddress;
     protected $locale;

@@ -21,6 +21,7 @@ namespace CheckoutCom\Magento2\Block\Paypal\Review;
 use CheckoutCom\Magento2\Controller\Paypal\Review;
 use CheckoutCom\Magento2\Model\Service\PaypalContextIdResolver;
 use Magento\Checkout\Model\Session;
+use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Template;
@@ -34,6 +35,7 @@ class ShippingMethod extends Template
     protected UrlInterface $url;
     protected PaypalContextIdResolver $paypalContextIdResolver;
     protected PriceCurrencyInterface $priceCurrency;
+    protected FormKey $formKey;
 
     public function __construct(
         TemplateContext $context,
@@ -41,6 +43,7 @@ class ShippingMethod extends Template
         PaypalContextIdResolver $paypalContextIdResolver,
         UrlInterface $url,
         PriceCurrencyInterface $priceCurrency,
+        FormKey $formKey,
         array $data = []
     ) {
         parent::__construct($context, $data);
@@ -48,6 +51,15 @@ class ShippingMethod extends Template
         $this->url = $url;
         $this->paypalContextIdResolver = $paypalContextIdResolver;
         $this->priceCurrency = $priceCurrency;
+        $this->formKey = $formKey;
+    }
+
+    /**
+     * Get the CSRF form key required by the POST shipping method update.
+     */
+    public function getFormKey(): string
+    {
+        return $this->formKey->getFormKey();
     }
 
     public function getRates(): array
