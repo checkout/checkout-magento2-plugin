@@ -45,7 +45,9 @@ class FlowSubmitOrderGuard
      *
      * A client reference that differs from the order is logged as an error but not refused: the
      * order passed the checks above, so it is the order placed for this Flow session and its total
-     * is the one charged. The client reference is never used to pick the order (CHECMAG2003-452).
+     * is the one charged. The client reference only locates the order when the session's last real
+     * order is not bound to the Flow session: these checks still decide whether it can be
+     * paid, so a client cannot pay one order with the amount of another.
      *
      * @throws Exception
      */
