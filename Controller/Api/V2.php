@@ -302,7 +302,7 @@ class V2 extends Action
         // Get the payment response
         $response = $this->getPaymentResponse($amount, $currency, $reference, $order);
 
-        if ($this->api->isValidResponse($response)) {
+        if ($this->api->isApprovedPayment($response)) {
             // From now on the order must not be rolled back: the gateway accepted the payment
             $this->isPaymentAccepted = true;
 
@@ -335,6 +335,11 @@ class V2 extends Action
                     $this->result['error_message'],
                     $response->getErrors()
                 );
+            }
+
+            // A declined payment has no error from the SDK: give a generic reason
+            if (empty($this->result['error_message'])) {
+                $this->result['error_message'][] = __('The payment was declined by the gateway.');
             }
 
             if (isset($this->data->failure_url)) {
@@ -448,7 +453,7 @@ class V2 extends Action
 
         // Only reuse an existing payment if it was made for this very order
         $response = $this->api->getPaymentDetails((string)$sessionId);
-        if ($order === null || !$this->apiPaymentSessionGuard->matchesOrder($response, $order)) {
+        if ($order === null || !$this->apiPaymentSessionGuard->matchesOrder($response, $order, true)) {
             $this->result['error_message'][] = __('The payment does not match the order.');
 
             return [];
@@ -520,7 +525,7 @@ class V2 extends Action
             }
 
             // Create an order
-            $order = $this->orderHandler->setMethodId(self::PAYMENT_METHOD)->handleOrder($this->quote);
+            $order = $this->orderHandler->setMethodId(self::PAYMENT_METHOD)->handleOrder($this->quote, false, true);
         }
 
         return $order;

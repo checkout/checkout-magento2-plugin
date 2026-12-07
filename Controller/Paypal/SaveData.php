@@ -20,6 +20,7 @@ namespace CheckoutCom\Magento2\Controller\Paypal;
 use CheckoutCom\Magento2\Helper\Logger as LoggerHelper;
 use CheckoutCom\Magento2\Model\Methods\PaypalMethod;
 use CheckoutCom\Magento2\Model\Service\PaymentContextRequestService;
+use CheckoutCom\Magento2\Model\Service\PaypalContextIdResolver;
 use Exception;
 use Magento\Checkout\Model\Session;
 use Magento\Framework\App\RequestInterface;
@@ -47,6 +48,7 @@ class SaveData
     protected AddressInterfaceFactory $addressInterfaceFactory;
     protected PaypalMethod $paypalMethod;
     protected LoggerHelper $logger;
+    protected PaypalContextIdResolver $paypalContextIdResolver;
 
     public function __construct(
         LoggerHelper $loggerHelper,
@@ -59,7 +61,8 @@ class SaveData
         UrlInterface $urlInterface,
         CartRepositoryInterface $cartRepository,
         AddressInterfaceFactory $addressInterfaceFactory,
-        PaypalMethod $paypalMethod
+        PaypalMethod $paypalMethod,
+        PaypalContextIdResolver $paypalContextIdResolver
     ) {
         $this->resultFactory = $resultFactory;
         $this->request = $request;
@@ -72,6 +75,7 @@ class SaveData
         $this->addressInterfaceFactory = $addressInterfaceFactory;
         $this->paypalMethod = $paypalMethod;
         $this->logger = $loggerHelper;
+        $this->paypalContextIdResolver = $paypalContextIdResolver;
     }
 
     /**
@@ -85,7 +89,7 @@ class SaveData
         $quote = $this->checkoutSession->getQuote();
         $redirectToCart = false;
 
-        $paymentContextId = $this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER);
+        $paymentContextId = $this->paypalContextIdResolver->resolve();
 
         // Check quote
         if (!$quote || ($quote && !$quote->getId())) {

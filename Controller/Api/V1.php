@@ -122,7 +122,7 @@ class V1 extends Action
             if ($this->isValidRequest()) {
                 // Load the quote and create the order
                 $this->quote = $this->loadQuote();
-                $order = $this->orderHandler->setMethodId(self::PAYMENT_METHOD)->handleOrder($this->quote);
+                $order = $this->orderHandler->setMethodId(self::PAYMENT_METHOD)->handleOrder($this->quote, false, true);
 
                 // Process the payment
                 if ($this->orderHandler->isOrder($order)) {
@@ -139,7 +139,7 @@ class V1 extends Action
 
                     // Process the response
                     $api = $this->apiHandler->init($storeCode, ScopeInterface::SCOPE_STORE);
-                    if ($api->isValidResponse($response)) {
+                    if ($api->isApprovedPayment($response)) {
                         // From now on the order must not be rolled back: the gateway accepted the payment
                         $this->isPaymentAccepted = true;
 
