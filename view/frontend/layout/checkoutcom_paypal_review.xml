@@ -24,7 +24,11 @@
         </referenceBlock>
         <referenceContainer name="content">
             <!-- Add checkoutConfig object -->
-            <block class="CheckoutCom\Magento2\Block\Cart\CheckoutConfig" name="checkoutcom_paypal_express_review.checkout.config" template="CheckoutCom_Magento2::frames/cart/minicart-config.phtml"/>
+            <block class="CheckoutCom\Magento2\Block\Cart\CheckoutConfig" name="checkoutcom_paypal_express_review.checkout.config" template="CheckoutCom_Magento2::frames/cart/minicart-config.phtml">
+                <arguments>
+                    <argument name="render_quote_data" xsi:type="boolean">true</argument>
+                </arguments>
+            </block>
 
             <block name="checkoutcom_paypal_container" template="CheckoutCom_Magento2::frames/payment/paypal/review.phtml">
                 <block class="CheckoutCom\Magento2\Block\Paypal\Review\ShippingAddress"

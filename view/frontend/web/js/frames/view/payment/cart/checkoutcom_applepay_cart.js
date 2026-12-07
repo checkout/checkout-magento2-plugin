@@ -97,10 +97,28 @@
 
             // Handle the Apple Pay button being pressed
             $applePayButton.click(function (evt) {
+                // The quote data is not rendered on cacheable pages, it comes from the "cart" section.
+                // Without it the REST calls below fail, so reload the section and ask the customer to retry
+                // (waiting for the reload here would break the Apple Pay user gesture).
+                if (!window.checkoutConfig || !window.checkoutConfig.quoteData) {
+                    Utilities.log('Apple Pay: the cart data is not loaded yet');
+                    customerData.reload(['cart'], false);
+                    customerData.set('messages', {
+                        messages: [{
+                            type: 'error',
+                            text: __('Something went wrong, please try again later')
+                        }]
+                    });
+
+                    return false;
+                }
+
                 // Build the payment request
                 if (ApplePayUtilities.getIsVirtual()) {
                     // User must be signed in for virtual orders
-                    if(!Customer.isLoggedIn()) {
+                    // Customer model is empty on cacheable pages, the checkout config from the "cart" section
+                    // carries the login state computed by the server
+                    if(!Customer.isLoggedIn() && !window.checkoutConfig.isCustomerLoggedIn) {
                         AuthPopup.showModal();
                         return;
                     }

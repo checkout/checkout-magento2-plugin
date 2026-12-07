@@ -121,9 +121,9 @@ define([
             const checkoutPaypalConfig = this.cartData().hasOwnProperty('checkoutcom_paypal') ?
                 this.cartData().checkoutcom_paypal :
                 null;
-            const currentQuoteCurrencyCode = window.checkoutConfig.hasOwnProperty('quoteData') ?
-                window.checkoutConfig.quoteData.quote_currency_code :
-                null;
+            const sectionConfig = this.cartData().checkoutConfigProvider || {};
+            const quoteData = window.checkoutConfig.quoteData || sectionConfig.quoteData || null;
+            const currentQuoteCurrencyCode = quoteData ? quoteData.quote_currency_code : null;
 
             return checkoutPaypalConfig
                 && (this.cartData().isGuestCheckoutAllowed || this.customer.fullname)
