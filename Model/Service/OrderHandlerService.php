@@ -106,34 +106,54 @@ class OrderHandlerService
      *
      * @param Quote|null $quote
      * @param false $external
+     * @param bool $alignCurrency Collect the totals in the quote currency (API orders, no checkout session)
      *
      * @return AbstractExtensibleModel|OrderInterface|mixed|object|null
      * @throws LocalizedException
      */
-    public function handleOrder(?Quote $quote = null, bool $external = false): Order
+    public function handleOrder(?Quote $quote = null, bool $external = false, bool $alignCurrency = false): Order
     {
         if ($this->methodId) {
-            // Prepare the quote
-            $quote = $this->quoteHandler->prepareQuote(
-                $this->methodId,
-                $quote
-            );
+            // Aligning the store currency with the quote (API orders) mutates the shared store object
+            // for the whole request. Remember the original value so it can be restored once the order
+            // is placed, to keep the following tasks (emails, plugins) on the request initial currency.
+            // Resolve the quote first: prepareQuote falls back on the session quote when none is given,
+            // and the store to restore must be the one of the quote that is actually aligned.
+            if ($alignCurrency && $quote === null) {
+                $quote = $this->quoteHandler->getQuote();
+            }
 
-            // Process the quote
-            if ($quote) {
-                // Create the order
-                $order = $this->quoteManagement->submit($quote);
+            $store = $alignCurrency ? $quote?->getStore() : null;
+            $originalCurrency = $store?->getData('current_currency');
 
-                // Perform after place order tasks
-                if (!$external) {
-                    $order = $this->afterPlaceOrder($quote, $order);
-                }
-
-                return $order;
-            } else {
-                throw new LocalizedException(
-                    __('There is no quote available to place an order.')
+            try {
+                // Prepare the quote
+                $quote = $this->quoteHandler->prepareQuote(
+                    $this->methodId,
+                    $quote,
+                    $alignCurrency
                 );
+
+                // Process the quote
+                if ($quote) {
+                    // Create the order
+                    $order = $this->quoteManagement->submit($quote);
+
+                    // Perform after place order tasks
+                    if (!$external) {
+                        $order = $this->afterPlaceOrder($quote, $order);
+                    }
+
+                    return $order;
+                } else {
+                    throw new LocalizedException(
+                        __('There is no quote available to place an order.')
+                    );
+                }
+            } finally {
+                if ($store !== null) {
+                    $store->setData('current_currency', $originalCurrency);
+                }
             }
         } else {
             throw new LocalizedException(

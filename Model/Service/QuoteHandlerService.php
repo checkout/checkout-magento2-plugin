@@ -25,6 +25,7 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Checkout\Model\Session;
 use Magento\Customer\Api\Data\GroupInterface;
 use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Directory\Model\CurrencyFactory;
 use Magento\Framework\DataObjectFactory;
 use Magento\Framework\Exception\InputException;
 use Magento\Framework\Exception\LocalizedException;
@@ -54,6 +55,7 @@ class QuoteHandlerService
     private ShopperHandlerService $shopperHandler;
     private Logger $logger;
     private DataObjectFactory $dataObjectFactory;
+    private CurrencyFactory $currencyFactory;
 
     public function __construct(
         Session $checkoutSession,
@@ -66,7 +68,8 @@ class QuoteHandlerService
         Config $config,
         ShopperHandlerService $shopperHandler,
         Logger $logger,
-        DataObjectFactory $dataObjectFactory
+        DataObjectFactory $dataObjectFactory,
+        CurrencyFactory $currencyFactory
     ) {
         $this->checkoutSession = $checkoutSession;
         $this->customerSession = $customerSession;
@@ -79,6 +82,7 @@ class QuoteHandlerService
         $this->shopperHandler = $shopperHandler;
         $this->logger = $logger;
         $this->dataObjectFactory = $dataObjectFactory;
+        $this->currencyFactory = $currencyFactory;
     }
 
     /**
@@ -132,18 +136,25 @@ class QuoteHandlerService
      *
      * @param string $methodId
      * @param CartInterface|null $quote
+     * @param bool $alignCurrency Collect the totals in the quote currency (API orders, no checkout session)
      *
      * @return Quote|null
      * @throws LocalizedException
      * @throws NoSuchEntityException
      */
-    public function prepareQuote(string $methodId, ?CartInterface $quote = null): ?Quote
+    public function prepareQuote(string $methodId, ?CartInterface $quote = null, bool $alignCurrency = false): ?Quote
     {
         // Find quote and perform tasks
         $quote = $quote ?: $this->getQuote();
         if ($this->isQuote($quote)) {
             // Prepare the inventory
             $quote->setInventoryProcessed(false);
+
+            // Totals are converted with the store current currency: it must be the quote currency,
+            // which is not the case for an API call made without the checkout session
+            if ($alignCurrency) {
+                $this->alignStoreCurrencyWithQuote($quote);
+            }
 
             // Collect totals
             $quote->collectTotals();
@@ -161,6 +172,50 @@ class QuoteHandlerService
         }
 
         return null;
+    }
+
+    /**
+     * Use the quote currency as the store current currency for the totals collection and the order placement
+     *
+     * The quote currency code and rate are only updated when the quote is saved, which happens after the order
+     * is placed: without this, the order keeps the quote currency code with totals in another currency.
+     *
+     * @param Quote $quote
+     *
+     * @return void
+     * @throws LocalizedException The quote currency can no longer be used on the store
+     * @throws NoSuchEntityException
+     */
+    private function alignStoreCurrencyWithQuote(Quote $quote): void
+    {
+        $quoteCurrencyCode = (string)$quote->getQuoteCurrencyCode();
+        if ($quoteCurrencyCode === '') {
+            return;
+        }
+
+        $store = $quote->getStore();
+        if ($store->getCurrentCurrency()->getCode() === $quoteCurrencyCode) {
+            return;
+        }
+
+        if (!in_array($quoteCurrencyCode, $store->getAvailableCurrencyCodes(true), true)
+            || !$store->getBaseCurrency()->getRate($quoteCurrencyCode)
+        ) {
+            $this->logger->write(
+                sprintf(
+                    'Quote %s rejected: its currency %s is no longer available on store %s',
+                    (string)$quote->getId(),
+                    $quoteCurrencyCode,
+                    (string)$store->getCode()
+                )
+            );
+
+            throw new LocalizedException(
+                __('The cart currency %1 is no longer available. Please review your cart.', $quoteCurrencyCode)
+            );
+        }
+
+        $store->setData('current_currency', $this->currencyFactory->create()->load($quoteCurrencyCode));
     }
 
     /**

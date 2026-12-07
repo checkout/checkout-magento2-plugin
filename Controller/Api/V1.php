@@ -122,7 +122,7 @@ class V1 extends Action
             if ($this->isValidRequest()) {
                 // Load the quote and create the order
                 $this->quote = $this->loadQuote();
-                $order = $this->orderHandler->setMethodId(self::PAYMENT_METHOD)->handleOrder($this->quote);
+                $order = $this->orderHandler->setMethodId(self::PAYMENT_METHOD)->handleOrder($this->quote, false, true);
 
                 // Process the payment
                 if ($this->orderHandler->isOrder($order)) {
