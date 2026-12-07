@@ -28,6 +28,7 @@ use Checkout\Payments\ThreeDsRequest;
 use CheckoutCom\Magento2\Gateway\Config\Config;
 use CheckoutCom\Magento2\Helper\Logger as LoggerHelper;
 use CheckoutCom\Magento2\Helper\Utilities;
+use CheckoutCom\Magento2\Model\Service\ApiFailureUrlToken;
 use CheckoutCom\Magento2\Model\Service\ApiHandlerService;
 use CheckoutCom\Magento2\Model\Service\CardHandlerService;
 use CheckoutCom\Magento2\Model\Service\OnlineCaptureGuard;
@@ -122,6 +123,7 @@ class CardPaymentMethod extends AbstractMethod
     private CardHandlerService $cardHandler;
     private LoggerHelper $ckoLogger;
     protected Json $json;
+    private ApiFailureUrlToken $apiFailureUrlToken;
 
     public function __construct(
         Session $backendAuthSession,
@@ -135,6 +137,7 @@ class CardPaymentMethod extends AbstractMethod
         CardHandlerService $cardHandler,
         LoggerHelper $ckoLogger,
         Json $json,
+        ApiFailureUrlToken $apiFailureUrlToken,
         Context $context,
         Registry $registry,
         ExtensionAttributesFactory $extensionFactory,
@@ -174,6 +177,7 @@ class CardPaymentMethod extends AbstractMethod
         $this->cardHandler = $cardHandler;
         $this->ckoLogger = $ckoLogger;
         $this->json = $json;
+        $this->apiFailureUrlToken = $apiFailureUrlToken;
     }
 
     /**
@@ -253,6 +257,10 @@ class CardPaymentMethod extends AbstractMethod
         $request->reference = $reference;
         $request->success_url = $this->getSuccessUrl($data, $isApiOrder);
         $request->failure_url = $this->getFailureUrl($data, $isApiOrder);
+        if ($isApiOrder) {
+            // An API order has no checkout session: sign the URL so that payment/fail can check the caller owns it
+            $request->failure_url = $this->apiFailureUrlToken->addToUrl($request->failure_url, $reference);
+        }
 
         $theeDsRequest = new ThreeDsRequest();
         $theeDsRequest->enabled = $this->config->needs3ds($this->code);

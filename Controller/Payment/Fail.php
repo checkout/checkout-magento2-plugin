@@ -23,6 +23,7 @@ use Checkout\CheckoutApi;
 use CheckoutCom\Magento2\Gateway\Config\Config;
 use CheckoutCom\Magento2\Helper\Logger;
 use CheckoutCom\Magento2\Helper\Utilities;
+use CheckoutCom\Magento2\Model\Service\ApiFailureUrlToken;
 use CheckoutCom\Magento2\Model\Service\ApiHandlerService;
 use CheckoutCom\Magento2\Model\Service\OrderHandlerService;
 use CheckoutCom\Magento2\Model\Service\OrderStatusHandlerService;
@@ -34,6 +35,7 @@ use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Message\ManagerInterface;
+use Magento\Sales\Model\Order;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 
@@ -57,6 +59,11 @@ class Fail extends Action
      */
     private const PENDING_PAYMENT_STATUSES = ['Pending', 'Retry Scheduled'];
 
+    /**
+     * Order states of an order still waiting for its payment, the only ones a failed payment can cancel or delete
+     */
+    private const AWAITING_PAYMENT_ORDER_STATES = [Order::STATE_NEW, Order::STATE_PENDING_PAYMENT];
+
     private TransactionHandlerService $transactionHandler;
     private StoreManagerInterface $storeManager;
     private ApiHandlerService $apiHandler;
@@ -67,6 +74,7 @@ class Fail extends Action
     private Config $config;
     private Session $session;
     private Utilities $utilities;
+    private ApiFailureUrlToken $apiFailureUrlToken;
 
     public function __construct(
         Context $context,
@@ -80,7 +88,8 @@ class Fail extends Action
         PaymentErrorHandlerService $paymentErrorHandlerService,
         Config $config,
         Session $session,
-        Utilities $utilities
+        Utilities $utilities,
+        ApiFailureUrlToken $apiFailureUrlToken
     ) {
         parent::__construct($context);
 
@@ -95,6 +104,7 @@ class Fail extends Action
         $this->session = $session;
         $this->transactionHandler = $transactionHandler;
         $this->utilities = $utilities;
+        $this->apiFailureUrlToken = $apiFailureUrlToken;
     }
 
     /**
@@ -128,8 +138,10 @@ class Fail extends Action
                     ]);
 
                     // This URL can be called by anyone with any payment id: only handle a failed payment that is
-                    // the one stored on the order, for the order of the current checkout session. Orders placed
-                    // through the API have no checkout session, the payment id check is enough for them.
+                    // the one stored on the order, when the caller owns the order and the order still waits for its
+                    // payment. The owner is the current checkout session or, for orders placed through the API which
+                    // have no checkout session, the browser redirected by Checkout.com to the failure URL signed for
+                    // the order.
                     $paymentId = is_string($response['id'] ?? null) ? $response['id'] : '';
                     // An unknown reference gives an empty order without payment
                     $orderPaymentId = $order->getPayment()
@@ -142,16 +154,28 @@ class Fail extends Action
                         : '';
                     $isOrderPayment = $paymentId !== '' && $paymentId === $orderPaymentId;
                     $isSessionOrder = $lastOrderId !== '' && $order->getIncrementId() === $lastOrderId;
+                    $orderToken = $this->getRequest()->getParam(ApiFailureUrlToken::PARAM, '');
+                    $isOrderOwner = $isSessionOrder || $this->apiFailureUrlToken->isValid(
+                        (string)$order->getIncrementId(),
+                        is_string($orderToken) ? $orderToken : ''
+                    );
+                    // A late failure must not cancel or delete an order paid or invoiced in the meantime
+                    $isAwaitingPayment = $order instanceof Order
+                        && in_array($order->getState(), self::AWAITING_PAYMENT_ORDER_STATES, true)
+                        && !$order->hasInvoices();
                     if (!$isOrderPayment
-                        || ($failureUrl === '' && !$isSessionOrder)
+                        || !$isOrderOwner
+                        || !$isAwaitingPayment
                         || !in_array($paymentStatus, self::FAILED_PAYMENT_STATUSES, true)
                     ) {
                         $this->logger->write(
                             sprintf(
-                                'Failed payment %s ignored for order %s: not the payment of the order, not the order '
-                                . 'of the current checkout session or payment status "%s" is not a failure',
+                                'Failed payment %s ignored for order %s (state "%s"): not the payment of the order, '
+                                . 'order not owned by the caller (checkout session or signed failure URL), order not '
+                                . 'waiting for its payment or payment status "%s" is not a failure',
                                 $paymentId,
                                 (string)$order->getIncrementId(),
+                                (string)$order->getState(),
                                 $paymentStatus
                             )
                         );
