@@ -144,7 +144,12 @@ class FlowSubmitService
         }
 
         $order = $this->orderFactory->create()->loadByIncrementIdAndStoreId($clientReference, $storeId);
-        if (!$order->getEntityId() || !$this->belongsToCurrentShopper($order)) {
+        // Only an order placed for this very Flow session can replace the last real order: guest
+        // increment ids are sequential, so being a guest order is not enough to belong to this guest
+        if (!$order->getEntityId()
+            || $this->attemptService->getOrderSessionId($order) !== $sessionId
+            || !$this->belongsToCurrentShopper($order)
+        ) {
             $this->logger->error(sprintf(
                 '%s: order %s cannot be submitted for Flow session %s by the current shopper',
                 __METHOD__,
