@@ -20,6 +20,7 @@ declare(strict_types=1);
 namespace CheckoutCom\Magento2\Block\Paypal\Review;
 
 use CheckoutCom\Magento2\Controller\Paypal\Review;
+use CheckoutCom\Magento2\Model\Service\PaypalContextIdResolver;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Api\AddressMetadataInterface;
 use Magento\Customer\Api\AddressRepositoryInterface;
@@ -36,7 +37,6 @@ use Magento\Directory\Model\ResourceModel\Country\CollectionFactory as CountryCo
 use Magento\Directory\Model\ResourceModel\Region\CollectionFactory;
 use Magento\Framework\Api\DataObjectHelper;
 use Magento\Framework\App\Cache\Type\Config;
-use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Json\EncoderInterface;
@@ -51,7 +51,7 @@ class ShippingAddress extends CustomerAddressEdit
     protected AddressConfig $addressConfig;
     protected CustomerInterfaceFactory $customerInterfaceFactory;
     protected UrlInterface $url;
-    protected RequestInterface $request;
+    protected PaypalContextIdResolver $paypalContextIdResolver;
 
     public function __construct(
         Context $context,
@@ -69,7 +69,7 @@ class ShippingAddress extends CustomerAddressEdit
         AddressConfig $addressConfig,
         CustomerInterfaceFactory $customerInterfaceFactory,
         UrlInterface $url,
-        RequestInterface $request,
+        PaypalContextIdResolver $paypalContextIdResolver,
         array $data = [],
         ?AddressMetadataInterface $addressMetadata = null,
         ?Address $addressHelper = null
@@ -96,7 +96,7 @@ class ShippingAddress extends CustomerAddressEdit
         $this->_address = $this->checkoutSession->getQuote()->getShippingAddress();
         $this->customerInterfaceFactory = $customerInterfaceFactory;
         $this->url = $url;
-        $this->request = $request;
+        $this->paypalContextIdResolver = $paypalContextIdResolver;
     }
 
     public function getAddress(): ?QuoteAddress
@@ -157,7 +157,7 @@ class ShippingAddress extends CustomerAddressEdit
     public function getSaveUrl(): string
     {
         return $this->url->getUrl('checkoutcom/paypal/saveExpressShippingAddress', [
-            Review::PAYMENT_CONTEXT_ID_PARAMETER => $this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER)
+            Review::PAYMENT_CONTEXT_ID_PARAMETER => $this->paypalContextIdResolver->resolve()
         ]);
     }
 }
