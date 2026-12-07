@@ -31,6 +31,7 @@ class FlowSubmitOrderGuard
 {
     public function __construct(
         private readonly FlowPaymentAttemptService $attemptService,
+        private readonly FlowSessionCurrencyGuard $currencyGuard,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -39,13 +40,28 @@ class FlowSubmitOrderGuard
      * Each Flow placement creates a new order bound to the session used at that moment, so a
      * legitimate retry (new session or not) always submits on a freshly bound order.
      *
-     * A client reference that differs from the order is only logged: it is ignored by the caller,
-     * so tolerating it keeps older storefront scripts working without any security impact.
+     * The submitted Flow session must also have been prepared by this checkout session: its currency
+     * and amount are recorded together at that time, so FlowSessionAmountGuard can rely on them.
+     *
+     * A client reference that differs from the order is logged as an error but not refused: the
+     * order passed the checks above, so it is the order placed for this Flow session and its total
+     * is the one charged. The client reference is never used to pick the order (CHECMAG2003-452).
      *
      * @throws Exception
      */
     public function assertSubmittable(OrderInterface $order, string $sessionId, string $clientReference = ''): void
     {
+        if ($this->currencyGuard->getSessionCurrency($sessionId) === null) {
+            $this->logger->error(sprintf(
+                '%s: Flow session %s was not prepared by this checkout session (order %s)',
+                __METHOD__,
+                $sessionId,
+                (string)$order->getIncrementId()
+            ));
+
+            throw new Exception(__('The payment session does not match the order. Please try again.')->render());
+        }
+
         if ($order->getStatus() !== Order::STATE_PENDING_PAYMENT) {
             $this->logger->error(sprintf(
                 '%s: order %s is not awaiting payment (status: %s)',
@@ -69,7 +85,7 @@ class FlowSubmitOrderGuard
         }
 
         if ($clientReference !== '' && $clientReference !== (string)$order->getIncrementId()) {
-            $this->logger->warning(sprintf(
+            $this->logger->error(sprintf(
                 '%s: client reference %s ignored, using order %s',
                 __METHOD__,
                 $clientReference,

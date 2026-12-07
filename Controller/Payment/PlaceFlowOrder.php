@@ -20,9 +20,11 @@ declare(strict_types=1);
 namespace CheckoutCom\Magento2\Controller\Payment;
 
 use CheckoutCom\Magento2\Helper\Logger;
+use CheckoutCom\Magento2\Model\Formatter\PriceFormatter;
 use CheckoutCom\Magento2\Model\Service\ApiOrderRollback;
 use CheckoutCom\Magento2\Model\Service\ApiPaymentMethodGuard;
 use CheckoutCom\Magento2\Model\Service\FlowPaymentAttemptService;
+use CheckoutCom\Magento2\Model\Service\FlowSessionAmountGuard;
 use CheckoutCom\Magento2\Model\Service\FlowSessionCurrencyGuard;
 use CheckoutCom\Magento2\Model\Service\OrderHandlerService;
 use CheckoutCom\Magento2\Model\Service\QuoteHandlerService;
@@ -33,6 +35,7 @@ use Magento\Framework\App\Action\Context;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
+use Magento\Quote\Api\Data\CartInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\Order;
 use Magento\Store\Model\StoreManagerInterface;
@@ -62,9 +65,25 @@ class PlaceFlowOrder extends Action implements HttpPostActionInterface
         private readonly StoreManagerInterface $storeManager,
         private readonly ApiPaymentMethodGuard $apiPaymentMethodGuard,
         private readonly ApiOrderRollback $apiOrderRollback,
-        private readonly LoggerInterface $errorLogger
+        private readonly LoggerInterface $errorLogger,
+        private readonly FlowSessionAmountGuard $amountGuard,
+        private readonly PriceFormatter $priceFormatter
     ) {
         parent::__construct($context);
+    }
+
+    /**
+     * Quote grand total in gateway minor units, computed like the Flow session amount
+     * (see PostPaymentSessions) so both can be compared.
+     */
+    private function getQuoteGatewayAmount(CartInterface $quote): int
+    {
+        $amount = $this->priceFormatter->getFormattedPrice(
+            (float)$quote->getGrandTotal(),
+            (string)$quote->getQuoteCurrencyCode()
+        );
+
+        return (int)round($amount);
     }
 
     public function execute(): Json
@@ -127,6 +146,27 @@ class PlaceFlowOrder extends Action implements HttpPostActionInterface
                 return $json->setData([
                     'success' => false,
                     'message' => __('The currency has changed since payment was initialized. Please refresh the page and try again.'),
+                ]);
+            }
+
+            // Same reasoning for the amount: the basket may have changed after the session was
+            // prepared (coupon, shipping method) without the session being recreated. Refuse before
+            // the order is created; FlowSubmitService checks it again against the placed order.
+            $quoteAmount = $this->getQuoteGatewayAmount($quote);
+
+            if ($this->amountGuard->hasAmountChanged($sessionId, $quoteAmount)) {
+                $this->errorLogger->error(sprintf(
+                    '%s: amount mismatch for Flow session %s and quote %s (session: %s, quote: %d, gateway minor units)',
+                    __METHOD__,
+                    (string)$sessionId,
+                    (string)$quote->getId(),
+                    $this->amountGuard->getSessionAmount($sessionId) ?? 'unknown',
+                    $quoteAmount
+                ));
+
+                return $json->setData([
+                    'success' => false,
+                    'message' => __('The order total has changed since payment was initialized. Please refresh the page and try again.'),
                 ]);
             }
 

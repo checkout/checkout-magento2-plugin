@@ -36,7 +36,7 @@
         <div class="message message-response-code" data-bind="attr: {'id': (getCode()+'_message')}"></div>
         <div class="message debug-message" data-bind="attr: {'id': (getCode()+'_message')}"></div>
         <!-- Nested list under the parent: Card + one radio per available APM. -->
-        <div class="cko-flow-methods cko-nested-list">
+        <div class="cko-flow-methods cko-nested-list" data-bind="css: {'cko-flow-renewing': isFlowRenewing}">
             <!-- Card -->
             <div class="cko-flow-method" data-bind="visible: cardAvailable">
                 <label for="cko-flow-card" class="cko-flow-method-radio">
@@ -97,7 +97,7 @@
                         click: placeOrder,
                         attr: {title: $t('Place Order'), 'id': buttonId},
                         enable: (getCode() == isChecked()),
-                        css: {disabled: !isPlaceOrderActionAllowed() || !allowPlaceOrder()}
+                        css: {disabled: !isPlaceOrderActionAllowed() || !allowPlaceOrder() || isFlowRenewing()}
                         "
                         disabled>
                     <span data-bind="i18n: 'Place Order'"></span>

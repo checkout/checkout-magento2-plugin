@@ -41,6 +41,6 @@
         </div>
 
         <!-- The wallet renders its own native pay button here. -->
-        <div data-bind="attr: {'id': getCode() + '_wallet_container'}"></div>
+        <div data-bind="attr: {'id': getCode() + '_wallet_container'}, css: {'cko-flow-renewing': isFlowRenewing}"></div>
     </div>
 </div>

@@ -48,6 +48,12 @@ define(
                 isLoading: false,
 
                 /**
+                 * True while the shared Flow session is being renewed: the template blocks the
+                 * native pay button meanwhile.
+                 */
+                isFlowRenewing: FlowLoader.isRenewing,
+
+                /**
                  * @return {string} the Magento payment method code (e.g. checkoutcom_flow_google_pay)
                  */
                 getCode: function () {
@@ -149,7 +155,8 @@ define(
 
                     const component = checkout.create(walletType, {
                         showPayButton: true,
-                        handleClick: () => ({ continue: AdditionalValidators.validate() }),
+                        // Never open the wallet sheet on a session about to be replaced
+                        handleClick: () => ({ continue: !FlowLoader.isRenewing() && AdditionalValidators.validate() }),
                         handleSubmit: (_self, submitData) => this.submitPaymentWithReference(_self, submitData),
                         onPaymentCompleted: (_self, paymentResponse) => {
                             if (paymentResponse.status === 'Approved') {
@@ -210,6 +217,14 @@ define(
                         selectedMethod: this.getWalletType(),
                         session_id: this.paymentSessionId
                     };
+
+                    // Last check for a sheet opened just before the renewal: the server would refuse
+                    // a payment on the previous session anyway
+                    if (FlowLoader.isRenewing()) {
+                        FullScreenLoader.stopLoader();
+
+                        throw new Error('Flow session is being renewed');
+                    }
 
                     if (!AdditionalValidators.validate()) {
                         FullScreenLoader.stopLoader();

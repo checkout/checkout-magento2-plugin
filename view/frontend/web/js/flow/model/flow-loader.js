@@ -42,7 +42,32 @@ define(
         let sharedData = null;
         // Guest email the current session was created with ('' when none was known).
         let sessionGuestEmail = '';
+        // Quote totals the current session was created with (see getTotalsKey).
+        let sessionTotalsKey = null;
         const reloadSubscribers = [];
+        // True from the moment the session stops matching the quote until a new one is ready and
+        // every method has rebuilt its components: a payment started meanwhile would be refused.
+        const renewing = ko.observable(false);
+        // Reload (prepare + components rebuild) in progress, null otherwise.
+        let pendingReload = null;
+
+        /**
+         * Amount and currency of the quote, as one comparable key.
+         *
+         * base_grand_total alone misses a pure currency switch (it stays the same amount in base
+         * currency), so the quote currency is part of the key.
+         *
+         * @returns {string|null}
+         */
+        function getTotalsKey() {
+            const totals = Quote.totals();
+
+            if (!totals) {
+                return null;
+            }
+
+            return `${totals.base_grand_total}|${totals.quote_currency_code}`;
+        }
 
         /**
          * Guest email known client-side.
@@ -76,6 +101,7 @@ define(
             const guestEmail = getGuestEmail();
 
             sessionGuestEmail = guestEmail;
+            sessionTotalsKey = getTotalsKey();
 
             let url = baseUrl + separatorUrl + 'flow_apple_pay_is_native=' + isNative;
 
@@ -173,21 +199,51 @@ define(
             reload: function () {
                 loadPromise = null;
                 sharedData = null;
+                renewing(true);
 
                 const promise = this.load();
 
+                pendingReload = promise;
+
                 promise.then(function (result) {
-                    reloadSubscribers.forEach(function (fn) {
+                    // A newer reload started meanwhile: only its session must rebuild the components
+                    if (promise !== loadPromise) {
+                        return null;
+                    }
+
+                    const builds = reloadSubscribers.map(function (fn) {
                         try {
-                            fn(result.checkout, result.data);
+                            return fn(result.checkout, result.data);
                         } catch (e) {
                             Utilities.log(e);
+
+                            return null;
                         }
                     });
+
+                    return Promise.allSettled(builds);
+                }).catch(function (e) {
+                    Utilities.log(e);
+                }).finally(function () {
+                    if (pendingReload === promise) {
+                        pendingReload = null;
+                    }
+
+                    // Only the newest reload ends the renewal, and only if the totals did not change
+                    // again meanwhile (the totals subscriber then triggers another reload)
+                    if (promise === loadPromise && getTotalsKey() === sessionTotalsKey) {
+                        renewing(false);
+                    }
                 });
 
                 return promise;
             },
+
+            /**
+             * True while the session is being renewed: the pay buttons must not start a payment.
+             * @type {ko.observable<boolean>}
+             */
+            isRenewing: renewing,
 
             /**
              * @returns {Object|null} the prepare response data (paymentSession, publicKey, ...)
@@ -223,6 +279,63 @@ define(
                     }
                 }).catch(function () {});
             });
+
+        /**
+         * Recreate the session when the quote amount or currency changes (coupon, shipping method,
+         * currency switch...), whichever Flow method is selected: the card, the APMs and the wallets
+         * all pay with this shared session, and the server refuses a submit whose order total differs
+         * from the amount the session was created with. Deferred until any in-flight prepare settles,
+         * then compared again, since that prepare may already carry the new totals.
+         */
+        ko.pureComputed(getTotalsKey)
+            .extend({ rateLimit: { timeout: 500, method: 'notifyWhenChangesStop' } })
+            .subscribe(function () {
+                if (!loadPromise) {
+                    return;
+                }
+
+                const current = loadPromise;
+
+                current.then(function () {
+                    if (getTotalsKey() !== sessionTotalsKey) {
+                        FlowLoader.reload();
+
+                        return;
+                    }
+
+                    // The totals went back to the session ones (e.g. coupon removed right away)
+                    if (current === loadPromise) {
+                        renewing(false);
+                    }
+                }).catch(function () {
+                    // A failed prepare leaves its methods hidden: do not keep the buttons blocked
+                    if (current === loadPromise) {
+                        renewing(false);
+                    }
+                });
+            });
+
+        /**
+         * Block the pay buttons as soon as the totals stop matching the session, without waiting
+         * for the rate limited reload above. Release them when the totals go back to the session
+         * ones before any reload started: the rate limited subscriber is not notified in that
+         * case, since its value did not change over the period.
+         */
+        ko.pureComputed(getTotalsKey).subscribe(function (key) {
+            if (!loadPromise) {
+                return;
+            }
+
+            if (key !== sessionTotalsKey) {
+                renewing(true);
+
+                return;
+            }
+
+            if (!pendingReload) {
+                renewing(false);
+            }
+        });
 
         return FlowLoader;
     }

@@ -40,6 +40,7 @@ class FlowSubmitService
         private readonly AccountSettings $accountSettings,
         private readonly CheckoutSession $checkoutSession,
         private readonly FlowGeneralSettings $flowGeneralSettings,
+        private readonly FlowSessionAmountGuard $amountGuard,
         private readonly FlowSessionCurrencyGuard $currencyGuard,
         private readonly FlowSubmitOrderGuard $orderGuard,
         private readonly LoggerInterface $logger,
@@ -89,9 +90,13 @@ class FlowSubmitService
             $currency
         );
 
+        $amount = (int)round($amount);
+
+        $this->assertSessionAmountMatches($sessionId, $amount, (string)$order->getIncrementId());
+
         $request = new PaymentSessionSubmitRequest();
         $request->session_data = $sessionData;
-        $request->amount = (int)round($amount);
+        $request->amount = $amount;
         $request->reference = (string)$order->getIncrementId();
         $request->payment_type = self::PAYMENT_TYPE_REGULAR;
 
@@ -125,6 +130,34 @@ class FlowSubmitService
 
         throw new Exception(
             __('The currency has changed since payment was initialized. Please refresh the page and try again.')->render()
+        );
+    }
+
+    /**
+     * Refuse to submit a payment if the order total no longer matches the amount the Flow session
+     * was created with (e.g. the basket changed after the session was created and the session was
+     * not recreated). The submit amount overrides the session amount at Checkout.com, so sending it
+     * through would charge an amount the shopper did not confirm in the payment component.
+     *
+     * @throws Exception
+     */
+    private function assertSessionAmountMatches(string $sessionId, int $orderAmount, string $incrementId): void
+    {
+        if (!$this->amountGuard->hasAmountChanged($sessionId, $orderAmount)) {
+            return;
+        }
+
+        $this->logger->error(sprintf(
+            '%s: amount mismatch for Flow session %s and order %s (session: %s, order: %d, gateway minor units)',
+            __METHOD__,
+            $sessionId,
+            $incrementId,
+            $this->amountGuard->getSessionAmount($sessionId) ?? 'unknown',
+            $orderAmount
+        ));
+
+        throw new Exception(
+            __('The order total has changed since payment was initialized. Please refresh the page and try again.')->render()
         );
     }
 }
