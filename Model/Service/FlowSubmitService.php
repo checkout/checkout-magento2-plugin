@@ -100,6 +100,11 @@ class FlowSubmitService
 
         $this->assertSessionAmountMatches($sessionId, $amount, (string)$order->getIncrementId());
 
+        // Only once every check passed, so a refused submit leaves the checkout session untouched
+        if ($this->checkoutSession->getLastRealOrderId() !== (string)$order->getIncrementId()) {
+            $this->restoreLastOrderInSession($order);
+        }
+
         $request = new PaymentSessionSubmitRequest();
         $request->session_data = $sessionData;
         $request->amount = $amount;
@@ -157,8 +162,6 @@ class FlowSubmitService
             $sessionId,
             (string)$order->getIncrementId()
         ));
-
-        $this->restoreLastOrderInSession($order);
 
         return $order;
     }
