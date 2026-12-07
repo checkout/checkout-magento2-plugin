@@ -23,6 +23,9 @@ use CheckoutCom\Magento2\Provider\AccountSettings;
 use CheckoutCom\Magento2\Provider\FlowGeneralSettings;
 use Exception;
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Sales\Api\Data\OrderInterface;
+use Magento\Sales\Model\OrderFactory;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -39,11 +42,14 @@ class FlowSubmitService
         private readonly ApiHandlerService $apiHandler,
         private readonly AccountSettings $accountSettings,
         private readonly CheckoutSession $checkoutSession,
+        private readonly CustomerSession $customerSession,
         private readonly FlowGeneralSettings $flowGeneralSettings,
+        private readonly FlowPaymentAttemptService $attemptService,
         private readonly FlowSessionAmountGuard $amountGuard,
         private readonly FlowSessionCurrencyGuard $currencyGuard,
         private readonly FlowSubmitOrderGuard $orderGuard,
         private readonly LoggerInterface $logger,
+        private readonly OrderFactory $orderFactory,
         private readonly PriceFormatter $priceFormatter,
         private readonly StoreManagerInterface $storeManager
     ) {
@@ -51,13 +57,13 @@ class FlowSubmitService
 
     /**
      * Submit payment session to Checkout.com with session_data and the reference (increment id)
-     * of the session's last real order. The client-provided reference is never forwarded.
+     * of the order placed for this Flow session. The client-provided reference is never forwarded.
      *
      * @throws Exception
      */
     public function submit(string $sessionId, string $sessionData, string $clientReference = ''): array
     {
-        $order = $this->checkoutSession->getLastRealOrder();
+        $order = $this->resolveOrder($sessionId, $clientReference);
         if (!$order || !$order->getEntityId()) {
             throw new Exception(__('Order not found. Please try again.')->render());
         }
@@ -103,6 +109,83 @@ class FlowSubmitService
         $client = $api->getCheckoutApi()->getPaymentSessionsClient();
 
         return $client->submitPaymentSession($sessionId, $request);
+    }
+
+    /**
+     * The checkout session's last real order is the expected one. It can still point to the shopper's
+     * previous order when the update made at placement was lost (a concurrent request saving an older
+     * copy of the session back). The client reference is then used to locate the order placed for
+     * this Flow session: it never authorizes it, FlowSubmitOrderGuard and the amount check still
+     * require an order awaiting payment, bound to a Flow session prepared by this checkout session,
+     * whose total is the session amount (CHECMAG2003-452).
+     */
+    private function resolveOrder(string $sessionId, string $clientReference): ?OrderInterface
+    {
+        $lastOrder = $this->checkoutSession->getLastRealOrder();
+        if ($lastOrder->getEntityId() && $this->attemptService->getOrderSessionId($lastOrder) === $sessionId) {
+            return $lastOrder;
+        }
+
+        if ($clientReference === '') {
+            return $lastOrder;
+        }
+
+        try {
+            $storeId = (int)$this->storeManager->getStore()->getId();
+        } catch (Exception $exception) {
+            $this->logger->error(sprintf('%s: %s', __METHOD__, $exception->getMessage()));
+
+            return $lastOrder;
+        }
+
+        $order = $this->orderFactory->create()->loadByIncrementIdAndStoreId($clientReference, $storeId);
+        if (!$order->getEntityId() || !$this->belongsToCurrentShopper($order)) {
+            $this->logger->error(sprintf(
+                '%s: order %s cannot be submitted for Flow session %s by the current shopper',
+                __METHOD__,
+                $clientReference,
+                $sessionId
+            ));
+
+            return $lastOrder;
+        }
+
+        $this->logger->warning(sprintf(
+            '%s: last real order %s is not bound to Flow session %s, using order %s',
+            __METHOD__,
+            (string)$lastOrder->getIncrementId(),
+            $sessionId,
+            (string)$order->getIncrementId()
+        ));
+
+        $this->restoreLastOrderInSession($order);
+
+        return $order;
+    }
+
+    /**
+     * A logged-in shopper can only submit their own orders, a guest only guest orders.
+     */
+    private function belongsToCurrentShopper(OrderInterface $order): bool
+    {
+        if ($this->customerSession->isLoggedIn()) {
+            return (int)$order->getCustomerId() === (int)$this->customerSession->getCustomerId();
+        }
+
+        return (bool)$order->getCustomerIsGuest();
+    }
+
+    /**
+     * Point the checkout session back to the order being paid, as OrderHandlerService::afterPlaceOrder()
+     * does, so the pages shown after payment use this order rather than the previous one.
+     */
+    private function restoreLastOrderInSession(OrderInterface $order): void
+    {
+        $this->checkoutSession->setLastQuoteId($order->getQuoteId())
+            ->setLastSuccessQuoteId($order->getQuoteId())
+            ->setLastOrderId($order->getEntityId())
+            ->setLastRealOrderId($order->getIncrementId())
+            ->setLastOrderStatus($order->getStatus());
     }
 
     /**
