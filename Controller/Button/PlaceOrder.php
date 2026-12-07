@@ -163,12 +163,19 @@ class PlaceOrder extends Action implements HttpPostActionInterface
         // Initialize the API handler
         $api = $this->apiHandler->init($storeCode, ScopeInterface::SCOPE_STORE);
 
-        // Create the quote
-        $quote = $this->quoteHandler->createQuote();
-        $quote = $this->quoteHandler->addItems(
-            $quote,
-            $data
-        );
+        // Create the quote. A rejected product (missing, disabled, not assigned to the store, or a
+        // configurable without a valid variation) throws here: answer with the reason as JSON rather
+        // than letting it bubble up as a Magento 500.
+        try {
+            $quote = $this->quoteHandler->createQuote();
+            $quote = $this->quoteHandler->addItems(
+                $quote,
+                $data
+            );
+        } catch (LocalizedException $e) {
+            // The message is already localized by the exception, do not translate it again
+            return $this->createResponse($e->getMessage(), false);
+        }
 
         // Set the addresses
         $quote->getBillingAddress()->importCustomerAddressData($billingAddress);
@@ -265,12 +272,12 @@ class PlaceOrder extends Action implements HttpPostActionInterface
     /**
      * Creates response with the operation status message.
      *
-     * @param Phrase $message
+     * @param Phrase|string $message
      * @param bool $successMessage
      *
      * @return Json
      */
-    public function createResponse(Phrase $message, bool $successMessage): Json
+    public function createResponse($message, bool $successMessage): Json
     {
         // Prepare the result
         $result = $this->jsonFactory->create()->setData(['response' => $message]);

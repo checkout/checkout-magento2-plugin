@@ -22,6 +22,8 @@ namespace CheckoutCom\Magento2\Model\Service;
 use CheckoutCom\Magento2\Gateway\Config\Config;
 use CheckoutCom\Magento2\Helper\Logger;
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product;
+use Magento\Catalog\Model\Product\Attribute\Source\Status as ProductStatus;
 use Magento\Checkout\Model\Session;
 use Magento\Customer\Api\Data\GroupInterface;
 use Magento\Customer\Model\Session as CustomerSession;
@@ -37,6 +39,7 @@ use Magento\Quote\Api\Data\AddressInterface;
 use Magento\Quote\Api\Data\CartInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\QuoteFactory;
+use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
@@ -44,6 +47,12 @@ use Magento\Store\Model\StoreManagerInterface;
  */
 class QuoteHandlerService
 {
+    /**
+     * Configurable product type code, kept as a string so that the module does not depend on
+     * Magento_ConfigurableProduct
+     */
+    private const CONFIGURABLE_TYPE_CODE = 'configurable';
+
     private Session $checkoutSession;
     private CustomerSession $customerSession;
     private CookieManagerInterface $cookieManager;
@@ -452,26 +461,94 @@ class QuoteHandlerService
     public function addItems(CartInterface $quote, array $data)
     {
         $items = $this->buildProductData($data);
+        $store = $this->storeManager->getStore();
         foreach ($items as $item) {
             if (isset($item['product_id']) && (int)$item['product_id'] > 0) {
-                // Load the product
-                $product = $this->productRepository->getById($item['product_id']);
+                // Load the product in the current store scope
+                $product = $this->productRepository->getById((int)$item['product_id'], false, (int)$store->getId());
+
+                // The product must be assigned to the current website and enabled for the current store
+                if (!$this->isAvailableInStore($product, $store)) {
+                    throw $this->createProductNotFoundException();
+                }
+
+                // Only a configurable product has variations: other types ignore the selected options,
+                // and their type instance has no getProductByAttributes() method
+                $hasSelectedVariation = $product->getTypeId() === self::CONFIGURABLE_TYPE_CODE
+                    && !empty($item['super_attribute']);
+
+                // Magento resolves the selected variation without checking its website or status
+                if ($hasSelectedVariation) {
+                    $variation = $product->getTypeInstance()->getProductByAttributes(
+                        $item['super_attribute'],
+                        $product
+                    );
+                    // An unknown combination returns null: addProduct() below then returns an error
+                    // message, converted into an exception, so the case needs no check here
+                    if ($variation !== null) {
+                        // Reload the variation in the current store scope so that its status is the store value
+                        $variation = $this->productRepository->getById(
+                            (int)$variation->getId(),
+                            false,
+                            (int)$store->getId()
+                        );
+                        if (!$this->isAvailableInStore($variation, $store)) {
+                            throw $this->createProductNotFoundException();
+                        }
+                    }
+                }
 
                 // Get the quantity
                 $quantity = isset($item['qty']) && (int)$item['qty'] > 0 ? $item['qty'] : 1;
 
-                // Add the item
-                if (!empty($item['super_attribute'])) {
-                    $buyRequest = $this->dataObjectFactory->create()
-                        ->setData($items);
-                    $quote->addProduct($product, $buyRequest);
+                // Add the item, with the selected options for a configurable product
+                if ($hasSelectedVariation) {
+                    $buyRequest = $this->dataObjectFactory->create()->setData([
+                        'product' => (int)$item['product_id'],
+                        'qty' => $quantity,
+                        'super_attribute' => $item['super_attribute'],
+                    ]);
+                    $result = $quote->addProduct($product, $buyRequest);
                 } else {
-                    $quote->addProduct($product, $quantity);
+                    $result = $quote->addProduct($product, $quantity);
+                }
+
+                // The quote returns an error message instead of throwing when the product cannot be added
+                if (is_string($result)) {
+                    throw new LocalizedException(__($result));
                 }
             }
         }
 
         return $quote;
+    }
+
+    /**
+     * Check that a product is assigned to the store website and enabled
+     *
+     * @param Product $product
+     * @param StoreInterface $store
+     *
+     * @return bool
+     */
+    private function isAvailableInStore(Product $product, StoreInterface $store): bool
+    {
+        $websiteIds = array_map('intval', $product->getWebsiteIds());
+
+        return in_array((int)$store->getWebsiteId(), $websiteIds, true)
+            && (int)$product->getStatus() === ProductStatus::STATUS_ENABLED;
+    }
+
+    /**
+     * Create the exception thrown when a requested product cannot be sold in the current store
+     *
+     * @return NoSuchEntityException
+     */
+    private function createProductNotFoundException(): NoSuchEntityException
+    {
+        return new NoSuchEntityException(
+            __('The product that was requested doesn\'t exist. Verify the product and try again.')
+        );
     }
 
     /**
