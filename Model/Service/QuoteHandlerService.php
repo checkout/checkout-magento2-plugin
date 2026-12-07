@@ -46,6 +46,12 @@ use Magento\Store\Model\StoreManagerInterface;
  */
 class QuoteHandlerService
 {
+    /**
+     * Configurable product type code, kept as a string so that the module does not depend on
+     * Magento_ConfigurableProduct
+     */
+    private const CONFIGURABLE_TYPE_CODE = 'configurable';
+
     private Session $checkoutSession;
     private CustomerSession $customerSession;
     private CookieManagerInterface $cookieManager;
@@ -411,8 +417,13 @@ class QuoteHandlerService
                     throw $this->createProductNotFoundException();
                 }
 
+                // Only a configurable product has variations: other types ignore the selected options,
+                // and their type instance has no getProductByAttributes() method
+                $hasSelectedVariation = $product->getTypeId() === self::CONFIGURABLE_TYPE_CODE
+                    && !empty($item['super_attribute']);
+
                 // Magento resolves the selected variation without checking its website or status
-                if (!empty($item['super_attribute'])) {
+                if ($hasSelectedVariation) {
                     $variation = $product->getTypeInstance()->getProductByAttributes(
                         $item['super_attribute'],
                         $product
@@ -436,7 +447,7 @@ class QuoteHandlerService
                 $quantity = isset($item['qty']) && (int)$item['qty'] > 0 ? $item['qty'] : 1;
 
                 // Add the item, with the selected options for a configurable product
-                if (!empty($item['super_attribute'])) {
+                if ($hasSelectedVariation) {
                     $buyRequest = $this->dataObjectFactory->create()->setData([
                         'product' => (int)$item['product_id'],
                         'qty' => $quantity,
