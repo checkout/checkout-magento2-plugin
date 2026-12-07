@@ -28,6 +28,7 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Checkout\Model\Session;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Directory\Model\Currency;
+use Magento\Directory\Model\CurrencyFactory;
 use Magento\Framework\DataObjectFactory;
 use Magento\Framework\Stdlib\CookieManagerInterface;
 use Magento\Quote\Api\CartRepositoryInterface;
@@ -127,7 +128,8 @@ class QuoteHandlerServiceTest extends TestCase
             $config,
             $this->createStub(ShopperHandlerService::class),
             $this->createStub(Logger::class),
-            $this->createStub(DataObjectFactory::class)
+            $this->createStub(DataObjectFactory::class),
+            $this->createStub(CurrencyFactory::class)
         );
     }
 }

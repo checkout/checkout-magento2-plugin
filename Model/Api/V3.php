@@ -26,6 +26,7 @@ use CheckoutCom\Magento2\Model\Service\ApiOrderRollback;
 use CheckoutCom\Magento2\Model\Service\ApiPaymentMethodGuard;
 use CheckoutCom\Magento2\Model\Service\ApiPaymentSessionGuard;
 use CheckoutCom\Magento2\Model\Service\ApiQuoteResolver;
+use CheckoutCom\Magento2\Model\Service\CallbackUrlValidator;
 use CheckoutCom\Magento2\Model\Service\ApiHandlerService;
 use CheckoutCom\Magento2\Model\Service\MethodHandlerService;
 use CheckoutCom\Magento2\Model\Service\OrderHandlerService;
@@ -85,6 +86,7 @@ class V3 implements V3Interface
     private ApiPaymentMethodGuard $apiPaymentMethodGuard;
     private ApiOrderRollback $apiOrderRollback;
     private LoggerInterface $logger;
+    private CallbackUrlValidator $callbackUrlValidator;
 
     public function __construct(
         PaymentResponseFactory $paymentResponseFactory,
@@ -104,7 +106,8 @@ class V3 implements V3Interface
         ApiPaymentSessionGuard $apiPaymentSessionGuard,
         ApiPaymentMethodGuard $apiPaymentMethodGuard,
         ApiOrderRollback $apiOrderRollback,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        CallbackUrlValidator $callbackUrlValidator
     ) {
         $this->paymentResponseFactory = $paymentResponseFactory;
         $this->config = $config;
@@ -124,6 +127,7 @@ class V3 implements V3Interface
         $this->apiPaymentMethodGuard = $apiPaymentMethodGuard;
         $this->apiOrderRollback = $apiOrderRollback;
         $this->logger = $logger;
+        $this->callbackUrlValidator = $callbackUrlValidator;
     }
 
     /**
@@ -564,6 +568,9 @@ class V3 implements V3Interface
             } elseif ($this->data->getSuccessUrl() == '') {
                 $this->result['error_message'][] = __('Success URL is empty string');
                 $isValid = false;
+            } elseif (!$this->callbackUrlValidator->isAllowed($this->data->getSuccessUrl())) {
+                $this->result['error_message'][] = __('Success URL must be on the store domain or an allowed callback origin');
+                $isValid = false;
             }
         }
 
@@ -574,6 +581,9 @@ class V3 implements V3Interface
                 $isValid = false;
             } elseif ($this->data->getFailureUrl() == '') {
                 $this->result['error_message'][] = __('Failure URL is empty string');
+                $isValid = false;
+            } elseif (!$this->callbackUrlValidator->isAllowed($this->data->getFailureUrl())) {
+                $this->result['error_message'][] = __('Failure URL must be on the store domain or an allowed callback origin');
                 $isValid = false;
             }
         }

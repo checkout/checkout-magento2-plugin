@@ -133,6 +133,13 @@
                             </depends>
                             <config_path>settings/checkoutcom_configuration/webhooks_clean_on</config_path>
                         </field>
+
+                        <field id="allowed_callback_origins" type="textarea" showInDefault="1" showInWebsite="1" showInStore="0">
+                            <label>Allowed Callback URL Origins</label>
+                            <config_path>settings/checkoutcom_configuration/allowed_callback_origins</config_path>
+                            <backend_model>CheckoutCom\Magento2\Model\Config\Backend\Validation\ValidateCallbackOrigins</backend_model>
+                            <comment><![CDATA[The success and failure URLs sent to the REST API (V2 and V3) must be on a store view domain of the website. For a headless front served on another domain, list its origins here, one per line (for example https://www.example.com). Only https origins are accepted, unless the store base URL is itself http (development). Scheme, host and port must match exactly.]]></comment>
+                        </field>
                     </group>
                     <group id="order_settings" type="text" showInDefault="1" showInWebsite="1" showInStore="0">
                         <label>Order Settings</label>

@@ -22,6 +22,7 @@ namespace CheckoutCom\Magento2\Controller\Payment;
 use CheckoutCom\Magento2\Helper\Logger;
 use CheckoutCom\Magento2\Helper\Utilities;
 use CheckoutCom\Magento2\Model\Service\ApiHandlerService;
+use CheckoutCom\Magento2\Model\Service\CallbackUrlValidator;
 use CheckoutCom\Magento2\Model\Service\OrderHandlerService;
 use CheckoutCom\Magento2\Model\Service\TransactionHandlerService;
 use CheckoutCom\Magento2\Model\Service\VaultHandlerService;
@@ -42,6 +43,7 @@ class VerifyFlowOrder extends AbstractPayment
     protected TransactionHandlerService $transactionHandler;
     protected Utilities $utilities;
     protected VaultHandlerService $vaultHandler;
+    private CallbackUrlValidator $callbackUrlValidator;
 
     public function __construct(
         ApiHandlerService $apiHandler,
@@ -55,7 +57,8 @@ class VerifyFlowOrder extends AbstractPayment
         StoreManagerInterface $storeManager,
         TransactionHandlerService $transactionHandler,
         Utilities $utilities,
-        VaultHandlerService $vaultHandler
+        VaultHandlerService $vaultHandler,
+        CallbackUrlValidator $callbackUrlValidator
     ) {
         parent::__construct(
             $apiHandler,
@@ -72,6 +75,7 @@ class VerifyFlowOrder extends AbstractPayment
         $this->transactionHandler = $transactionHandler;
         $this->utilities = $utilities;
         $this->vaultHandler = $vaultHandler;
+        $this->callbackUrlValidator = $callbackUrlValidator;
     }
 
     protected function paymentAction(array $apiCallResponse, OrderInterface $order): ResponseInterface
@@ -89,13 +93,11 @@ class VerifyFlowOrder extends AbstractPayment
             $this->logger->write($e->getMessage());
         }
 
-        if (isset($apiCallResponse['response']['metadata']['successUrl']) &&
-            false === strpos(
-                $apiCallResponse['response']['metadata']['successUrl'],
-                'checkout_com/payment/verify'
-            )
+        $successUrl = $apiCallResponse['response']['metadata']['successUrl'] ?? null;
+        if ($this->callbackUrlValidator->isAllowed($successUrl)
+            && !str_contains($successUrl, 'checkout_com/payment/verify')
         ) {
-            return $this->_redirect($apiCallResponse['response']['metadata']['successUrl']);
+            return $this->_redirect($successUrl);
         }
 
         return $this->_redirect('checkout/onepage/success', ['_secure' => true]);

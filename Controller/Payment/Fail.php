@@ -25,6 +25,7 @@ use CheckoutCom\Magento2\Helper\Logger;
 use CheckoutCom\Magento2\Helper\Utilities;
 use CheckoutCom\Magento2\Model\Service\ApiFailureUrlToken;
 use CheckoutCom\Magento2\Model\Service\ApiHandlerService;
+use CheckoutCom\Magento2\Model\Service\CallbackUrlValidator;
 use CheckoutCom\Magento2\Model\Service\OrderHandlerService;
 use CheckoutCom\Magento2\Model\Service\OrderStatusHandlerService;
 use CheckoutCom\Magento2\Model\Service\PaymentErrorHandlerService;
@@ -74,6 +75,7 @@ class Fail extends Action
     private Config $config;
     private Session $session;
     private Utilities $utilities;
+    private CallbackUrlValidator $callbackUrlValidator;
     private ApiFailureUrlToken $apiFailureUrlToken;
 
     public function __construct(
@@ -89,6 +91,7 @@ class Fail extends Action
         Config $config,
         Session $session,
         Utilities $utilities,
+        CallbackUrlValidator $callbackUrlValidator,
         ApiFailureUrlToken $apiFailureUrlToken
     ) {
         parent::__construct($context);
@@ -104,6 +107,7 @@ class Fail extends Action
         $this->session = $session;
         $this->transactionHandler = $transactionHandler;
         $this->utilities = $utilities;
+        $this->callbackUrlValidator = $callbackUrlValidator;
         $this->apiFailureUrlToken = $apiFailureUrlToken;
     }
 
@@ -249,7 +253,7 @@ class Fail extends Action
                     }
 
                     // Return to the cart
-                    if (isset($response['metadata']['failureUrl'])) {
+                    if ($this->callbackUrlValidator->isAllowed($response['metadata']['failureUrl'] ?? null)) {
                         return $this->_redirect($response['metadata']['failureUrl']);
                     }
 

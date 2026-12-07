@@ -26,6 +26,7 @@ use CheckoutCom\Magento2\Model\Service\ApiOrderRollback;
 use CheckoutCom\Magento2\Model\Service\ApiPaymentMethodGuard;
 use CheckoutCom\Magento2\Model\Service\ApiPaymentSessionGuard;
 use CheckoutCom\Magento2\Model\Service\ApiQuoteResolver;
+use CheckoutCom\Magento2\Model\Service\CallbackUrlValidator;
 use CheckoutCom\Magento2\Model\Service\MethodHandlerService;
 use CheckoutCom\Magento2\Model\Service\OrderHandlerService;
 use CheckoutCom\Magento2\Model\Service\OrderStatusHandlerService;
@@ -82,6 +83,7 @@ class V2 extends Action
     private ApiPaymentMethodGuard $apiPaymentMethodGuard;
     private ApiOrderRollback $apiOrderRollback;
     private LoggerInterface $logger;
+    private CallbackUrlValidator $callbackUrlValidator;
 
     public function __construct(
         Context $context,
@@ -101,7 +103,8 @@ class V2 extends Action
         CustomerSession $customerSession,
         ApiPaymentMethodGuard $apiPaymentMethodGuard,
         ApiOrderRollback $apiOrderRollback,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        CallbackUrlValidator $callbackUrlValidator
     ) {
         parent::__construct($context);
         $this->jsonFactory = $jsonFactory;
@@ -121,6 +124,7 @@ class V2 extends Action
         $this->apiPaymentMethodGuard = $apiPaymentMethodGuard;
         $this->apiOrderRollback = $apiOrderRollback;
         $this->logger = $logger;
+        $this->callbackUrlValidator = $callbackUrlValidator;
     }
 
     /**
@@ -223,25 +227,32 @@ class V2 extends Action
                 $this->result['error_message'][] = __('Card BIN is empty string');
                 $isValid = false;
             }
+        }
 
-            if (isset($this->data->success_url)) {
-                if (!is_string($this->data->success_url)) {
-                    $this->result['error_message'][] = __('Success URL provided is not a string');
-                    $isValid = false;
-                } elseif ($this->data->success_url == '') {
-                    $this->result['error_message'][] = __('Success URL is empty string');
-                    $isValid = false;
-                }
+        // Check the callback urls, one error message at most per url
+        if (isset($this->data->success_url)) {
+            if (!is_string($this->data->success_url)) {
+                $this->result['error_message'][] = __('Success URL provided is not a string');
+                $isValid = false;
+            } elseif ($this->data->success_url == '') {
+                $this->result['error_message'][] = __('Success URL is empty string');
+                $isValid = false;
+            } elseif (!$this->callbackUrlValidator->isAllowed($this->data->success_url)) {
+                $this->result['error_message'][] = __('Success URL must be on the store domain or an allowed callback origin');
+                $isValid = false;
             }
+        }
 
-            if (isset($this->data->failure_url)) {
-                if (!is_string($this->data->failure_url)) {
-                    $this->result['error_message'][] = __('Failure URL provided is not a string');
-                    $isValid = false;
-                } elseif ($this->data->failure_url == '') {
-                    $this->result['error_message'][] = __('Failure URL is empty string');
-                    $isValid = false;
-                }
+        if (isset($this->data->failure_url)) {
+            if (!is_string($this->data->failure_url)) {
+                $this->result['error_message'][] = __('Failure URL provided is not a string');
+                $isValid = false;
+            } elseif ($this->data->failure_url == '') {
+                $this->result['error_message'][] = __('Failure URL is empty string');
+                $isValid = false;
+            } elseif (!$this->callbackUrlValidator->isAllowed($this->data->failure_url)) {
+                $this->result['error_message'][] = __('Failure URL must be on the store domain or an allowed callback origin');
+                $isValid = false;
             }
         }
 

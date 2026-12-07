@@ -21,6 +21,7 @@ namespace CheckoutCom\Magento2\Controller\Payment;
 
 use CheckoutCom\Magento2\Helper\Logger;
 use CheckoutCom\Magento2\Model\Service\ApiHandlerService;
+use CheckoutCom\Magento2\Model\Service\CallbackUrlValidator;
 use CheckoutCom\Magento2\Model\Service\FlowPaymentAttemptService;
 use CheckoutCom\Magento2\Model\Service\OrderHandlerService;
 use CheckoutCom\Magento2\Model\Service\OrderStatusHandlerService;
@@ -58,6 +59,7 @@ class FailFlowOrder extends AbstractPayment
     private PaymentErrorHandlerService $paymentErrorHandlerService;
     private FlowPaymentAttemptService $paymentAttemptService;
     private CartRepositoryInterface $cartRepository;
+    private CallbackUrlValidator $callbackUrlValidator;
 
     public function __construct(
         ApiHandlerService $apiHandler,
@@ -71,7 +73,8 @@ class FailFlowOrder extends AbstractPayment
         Session $session,
         StoreManagerInterface $storeManager,
         FlowPaymentAttemptService $paymentAttemptService,
-        CartRepositoryInterface $cartRepository
+        CartRepositoryInterface $cartRepository,
+        CallbackUrlValidator $callbackUrlValidator
     ) {
         parent::__construct(
             $apiHandler,
@@ -88,6 +91,7 @@ class FailFlowOrder extends AbstractPayment
         $this->paymentErrorHandlerService = $paymentErrorHandlerService;
         $this->paymentAttemptService = $paymentAttemptService;
         $this->cartRepository = $cartRepository;
+        $this->callbackUrlValidator = $callbackUrlValidator;
     }
 
     protected function paymentAction(array $apiCallResponse, OrderInterface $order): ResponseInterface
@@ -218,7 +222,7 @@ class FailFlowOrder extends AbstractPayment
             $errorMessage ? $errorMessage->getText() : __('The transaction could not be processed.')
         );
 
-        if (isset($response['metadata']['failureUrl'])) {
+        if ($this->callbackUrlValidator->isAllowed($response['metadata']['failureUrl'] ?? null)) {
             return $this->_redirect($response['metadata']['failureUrl']);
         }
 
