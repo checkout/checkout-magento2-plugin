@@ -28,6 +28,7 @@ use Checkout\Payments\ThreeDsRequest;
 use CheckoutCom\Magento2\Gateway\Config\Config;
 use CheckoutCom\Magento2\Helper\Logger as LoggerHelper;
 use CheckoutCom\Magento2\Helper\Utilities;
+use CheckoutCom\Magento2\Model\Service\ApiFailureUrlToken;
 use CheckoutCom\Magento2\Model\Service\ApiHandlerService;
 use CheckoutCom\Magento2\Model\Service\CardHandlerService;
 use CheckoutCom\Magento2\Model\Service\OnlineCaptureGuard;
@@ -112,6 +113,7 @@ class VaultMethod extends AbstractMethod
     private CardHandlerService $cardHandler;
     private QuoteHandlerService $quoteHandler;
     private LoggerHelper $ckoLogger;
+    private ApiFailureUrlToken $apiFailureUrlToken;
 
     public function __construct(
         Context $context,
@@ -131,6 +133,7 @@ class VaultMethod extends AbstractMethod
         CardHandlerService $cardHandler,
         QuoteHandlerService $quoteHandler,
         LoggerHelper $ckoLogger,
+        ApiFailureUrlToken $apiFailureUrlToken,
         DirectoryHelper $directoryHelper,
         DataObjectFactory $dataObjectFactory,
         ?AbstractResource $resource = null,
@@ -163,6 +166,7 @@ class VaultMethod extends AbstractMethod
         $this->cardHandler = $cardHandler;
         $this->quoteHandler = $quoteHandler;
         $this->ckoLogger = $ckoLogger;
+        $this->apiFailureUrlToken = $apiFailureUrlToken;
     }
 
     /**
@@ -268,6 +272,10 @@ class VaultMethod extends AbstractMethod
         } else {
             $request->success_url = $this->config->getStoreUrl() . 'checkout_com/payment/verify';
             $request->failure_url = $this->config->getStoreUrl() . 'checkout_com/payment/fail';
+            if ($isApiOrder) {
+                // An API order has no checkout session: sign the URL so that payment/fail can check the caller owns it
+                $request->failure_url = $this->apiFailureUrlToken->addToUrl($request->failure_url, $reference);
+            }
             $theeDsRequest->enabled = $this->config->needs3ds($this->code);
             $theeDsRequest->attempt_n3d = (bool)$this->config->getValue(
                 'attempt_n3d',

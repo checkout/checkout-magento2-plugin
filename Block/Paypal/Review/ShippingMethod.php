@@ -19,8 +19,8 @@ declare(strict_types=1);
 namespace CheckoutCom\Magento2\Block\Paypal\Review;
 
 use CheckoutCom\Magento2\Controller\Paypal\Review;
+use CheckoutCom\Magento2\Model\Service\PaypalContextIdResolver;
 use Magento\Checkout\Model\Session;
-use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\UrlInterface;
@@ -33,14 +33,14 @@ class ShippingMethod extends Template
 {
     protected Session $checkoutSession;
     protected UrlInterface $url;
-    protected RequestInterface $request;
+    protected PaypalContextIdResolver $paypalContextIdResolver;
     protected PriceCurrencyInterface $priceCurrency;
     protected FormKey $formKey;
 
     public function __construct(
         TemplateContext $context,
         Session $checkoutSession,
-        RequestInterface $request,
+        PaypalContextIdResolver $paypalContextIdResolver,
         UrlInterface $url,
         PriceCurrencyInterface $priceCurrency,
         FormKey $formKey,
@@ -49,7 +49,7 @@ class ShippingMethod extends Template
         parent::__construct($context, $data);
         $this->checkoutSession = $checkoutSession;
         $this->url = $url;
-        $this->request = $request;
+        $this->paypalContextIdResolver = $paypalContextIdResolver;
         $this->priceCurrency = $priceCurrency;
         $this->formKey = $formKey;
     }
@@ -73,7 +73,7 @@ class ShippingMethod extends Template
     public function getShippingMethodUpdateUrl(QuoteRate $carrierRate): string
     {
         return $this->url->getUrl('checkoutcom/paypal/saveExpressShippingMethod', [
-            Review::PAYMENT_CONTEXT_ID_PARAMETER => $this->request->getParam(Review::PAYMENT_CONTEXT_ID_PARAMETER),
+            Review::PAYMENT_CONTEXT_ID_PARAMETER => $this->paypalContextIdResolver->resolve(),
             Review::SHIPPING_METHOD_PARAMETER => $carrierRate->getCode()
         ]);
     }
