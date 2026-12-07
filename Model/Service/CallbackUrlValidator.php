@@ -22,9 +22,10 @@ namespace CheckoutCom\Magento2\Model\Service;
 use CheckoutCom\Magento2\Provider\GeneralSettings;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\UrlInterface;
-use Magento\Store\Api\Data\StoreInterface;
+use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magento\Store\Model\Website;
 
 /**
  * Check that a success / failure URL supplied by an API caller stays on the store domains
@@ -69,12 +70,29 @@ class CallbackUrlValidator
     }
 
     /**
-     * Origins (scheme://host:port) of the secure and unsecure base URLs of the current website,
-     * plus the extra origins configured for it.
+     * True when the secure base URL of a store view of the website is itself http (development setup).
+     * Only then are http origins accepted, so a plain http callback can never be used after a payment
+     * on a store served over https
      *
-     * Only https origins are accepted, unless the secure base URL of a store view is itself http
-     * (development setup): in that case http origins are accepted too, so a plain http callback
-     * can never be used after a payment on a store served over https.
+     * @param WebsiteInterface $website
+     *
+     * @return bool
+     */
+    public function isHttpAllowed(WebsiteInterface $website): bool
+    {
+        foreach ($this->getStores($website) as $store) {
+            $secureOrigin = $this->getOrigin((string)$store->getBaseUrl(UrlInterface::URL_TYPE_LINK, true));
+            if ($secureOrigin !== null && str_starts_with($secureOrigin, 'http://')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Origins (scheme://host:port) of the secure and unsecure base URLs of the current website,
+     * plus the extra origins configured for it, keeping only https origins unless http is allowed
      *
      * @return string[]
      * @throws LocalizedException
@@ -82,25 +100,14 @@ class CallbackUrlValidator
     private function getAllowedOrigins(): array
     {
         $candidateOrigins = [];
-        $isHttpAllowed = false;
         $website = $this->storeManager->getWebsite();
-        /** @var StoreInterface[] $stores */
-        $stores = $website->getStores();
 
-        foreach ($stores as $store) {
-            if (!$store instanceof Store) {
-                continue;
-            }
-
-            $secureOrigin = $this->getOrigin((string)$store->getBaseUrl(UrlInterface::URL_TYPE_LINK, true));
-            if ($secureOrigin !== null) {
-                $candidateOrigins[] = $secureOrigin;
-                $isHttpAllowed = $isHttpAllowed || str_starts_with($secureOrigin, 'http://');
-            }
-
-            $unsecureOrigin = $this->getOrigin((string)$store->getBaseUrl(UrlInterface::URL_TYPE_LINK, false));
-            if ($unsecureOrigin !== null) {
-                $candidateOrigins[] = $unsecureOrigin;
+        foreach ($this->getStores($website) as $store) {
+            foreach ([true, false] as $isSecure) {
+                $origin = $this->getOrigin((string)$store->getBaseUrl(UrlInterface::URL_TYPE_LINK, $isSecure));
+                if ($origin !== null) {
+                    $candidateOrigins[] = $origin;
+                }
             }
         }
 
@@ -111,6 +118,7 @@ class CallbackUrlValidator
             }
         }
 
+        $isHttpAllowed = $this->isHttpAllowed($website);
         $allowedOrigins = [];
         foreach ($candidateOrigins as $origin) {
             if ($isHttpAllowed || str_starts_with($origin, 'https://')) {
@@ -119,6 +127,25 @@ class CallbackUrlValidator
         }
 
         return array_unique($allowedOrigins);
+    }
+
+    /**
+     * Store views of the website
+     *
+     * @param WebsiteInterface $website
+     *
+     * @return Store[]
+     */
+    private function getStores(WebsiteInterface $website): array
+    {
+        if (!$website instanceof Website) {
+            return [];
+        }
+
+        return array_filter(
+            $website->getStores(),
+            static fn ($store): bool => $store instanceof Store
+        );
     }
 
     /**

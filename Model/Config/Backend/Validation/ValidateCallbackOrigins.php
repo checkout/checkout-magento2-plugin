@@ -19,15 +19,39 @@ declare(strict_types=1);
 
 namespace CheckoutCom\Magento2\Model\Config\Backend\Validation;
 
+use CheckoutCom\Magento2\Model\Service\CallbackUrlValidator;
+use Magento\Framework\App\Cache\TypeListInterface;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Config\Value;
+use Magento\Framework\Data\Collection\AbstractDb;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Model\Context;
+use Magento\Framework\Model\ResourceModel\AbstractResource;
+use Magento\Framework\Registry;
+use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\StoreManagerInterface;
 
 /**
  * Each allowed callback origin must be an absolute http(s) origin such as https://www.example.com,
- * without user info, path, query or fragment, so that the list cannot widen more than intended
+ * without user info, path, query or fragment, so that the list cannot widen more than intended.
+ * An http origin is refused when CallbackUrlValidator would ignore it at runtime (store served over https)
  */
 class ValidateCallbackOrigins extends Value
 {
+    public function __construct(
+        Context $context,
+        Registry $registry,
+        ScopeConfigInterface $config,
+        TypeListInterface $cacheTypeList,
+        private readonly StoreManagerInterface $storeManager,
+        private readonly CallbackUrlValidator $callbackUrlValidator,
+        ?AbstractResource $resource = null,
+        ?AbstractDb $resourceCollection = null,
+        array $data = []
+    ) {
+        parent::__construct($context, $registry, $config, $cacheTypeList, $resource, $resourceCollection, $data);
+    }
+
     /**
      * Reject the save when an entry is not a bare http(s) origin, and normalize the list
      *
@@ -44,11 +68,40 @@ class ValidateCallbackOrigins extends Value
                     __('"%1" is not a valid origin. Use the form https://www.example.com, one per line.', $entry)
                 );
             }
+
+            if (str_starts_with(strtolower($entry), 'http://') && !$this->isHttpAllowed()) {
+                throw new LocalizedException(
+                    __('"%1" uses http. Only https origins are used while the store is served over https.', $entry)
+                );
+            }
         }
 
         $this->setValue(implode("\n", $entries));
 
         return parent::beforeSave();
+    }
+
+    /**
+     * True when http origins are used at runtime for the scope being saved: for a website, when one of its
+     * store views is served over http; for the default scope, which applies to every website that does not
+     * override the value, when at least one website is
+     *
+     * @return bool
+     * @throws LocalizedException
+     */
+    private function isHttpAllowed(): bool
+    {
+        if ($this->getScope() === ScopeInterface::SCOPE_WEBSITES) {
+            return $this->callbackUrlValidator->isHttpAllowed($this->storeManager->getWebsite($this->getScopeId()));
+        }
+
+        foreach ($this->storeManager->getWebsites() as $website) {
+            if ($this->callbackUrlValidator->isHttpAllowed($website)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
