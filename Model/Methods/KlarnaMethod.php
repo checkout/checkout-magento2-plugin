@@ -182,13 +182,19 @@ class KlarnaMethod extends AbstractMethod
         // Get the quote
         $quote = $this->quoteHandler->getQuote();
 
+        // Only accept a payment context created for the current quote
+        $paymentContextId = (string)($data['contextPaymentId'] ?? '');
+        if (!$this->contextService->isPaymentContextIdAllowed($paymentContextId)) {
+            throw new LocalizedException(__('We cannot find your payment informations, please try again'));
+        }
+
         // Set the payment
         $request = new PaymentRequest();
 
         // Set parameters
         $request->capture = $this->config->needsAutoCapture();
         $request->amount = $this->utilities->formatDecimals($amount * 100);
-        $request->payment_context_id = $data['contextPaymentId'];
+        $request->payment_context_id = $paymentContextId;
         $request->processing_channel_id = $this->config->getValue('channel_id');
         $request->reference = $reference;
         $request->description = __('Payment request from %1', $this->config->getStoreName())->render();
