@@ -117,7 +117,7 @@ class FlowSubmitService
      * copy of the session back). The client reference is then used to locate the order placed for
      * this Flow session: it never authorizes it, FlowSubmitOrderGuard and the amount check still
      * require an order awaiting payment, bound to a Flow session prepared by this checkout session,
-     * whose total is the session amount (CHECMAG2003-452).
+     * whose total is the session amount.
      */
     private function resolveOrder(string $sessionId, string $clientReference): ?OrderInterface
     {
