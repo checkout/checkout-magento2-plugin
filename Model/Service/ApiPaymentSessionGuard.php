@@ -36,18 +36,30 @@ class ApiPaymentSessionGuard
     }
 
     /**
-     * True when the payment reference, amount and currency all match the order
+     * True when the payment reference, amount and currency all match the order.
+     * With $requireFinalStatus, the payment must also be successful (Authorized, Captured or Card Verified),
+     * or be an alternative payment still Pending its confirmation: a declined payment or an unfinished card
+     * 3DS (Pending card payment) is refused.
+     * The check is opt-in to keep the behavior of existing callers (e.g. webhooks) unchanged.
      *
      * @param mixed[] $payment
      * @param OrderInterface $order
+     * @param bool $requireFinalStatus
      *
      * @return bool
      * @throws LocalizedException
      * @throws NoSuchEntityException
      */
-    public function matchesOrder(array $payment, OrderInterface $order): bool
+    public function matchesOrder(array $payment, OrderInterface $order, bool $requireFinalStatus = false): bool
     {
         if (!isset($payment['reference'], $payment['amount'], $payment['currency'])) {
+            return false;
+        }
+
+        if ($requireFinalStatus
+            && !in_array((string)($payment['status'] ?? ''), ApiHandlerService::APPROVED_STATUSES, true)
+            && !ApiHandlerService::isPendingAlternativePayment($payment)
+        ) {
             return false;
         }
 
