@@ -20,6 +20,7 @@ declare(strict_types=1);
 namespace CheckoutCom\Magento2\Test\Unit\Model\Service;
 
 use CheckoutCom\Magento2\Model\Service\FlowPaymentAttemptService;
+use CheckoutCom\Magento2\Model\Service\FlowSessionCurrencyGuard;
 use CheckoutCom\Magento2\Model\Service\FlowSubmitOrderGuard;
 use Exception;
 use Magento\Sales\Api\Data\OrderInterface;
@@ -33,13 +34,19 @@ use Psr\Log\LoggerInterface;
 #[CoversClass(FlowSubmitOrderGuard::class)]
 class FlowSubmitOrderGuardTest extends TestCase
 {
+    private const PREPARED_SESSION_ID = 'sess_1';
+
     private LoggerInterface&MockObject $logger;
     private FlowSubmitOrderGuard $guard;
 
     protected function setUp(): void
     {
         $this->logger = $this->createMock(LoggerInterface::class);
-        $this->guard = new FlowSubmitOrderGuard(new FlowPaymentAttemptService(), $this->logger);
+        $this->guard = new FlowSubmitOrderGuard(
+            new FlowPaymentAttemptService(),
+            $this->createCurrencyGuard([self::PREPARED_SESSION_ID => 'EUR']),
+            $this->logger
+        );
     }
 
     public function testAcceptsSubmittableOrder(): void
@@ -52,6 +59,17 @@ class FlowSubmitOrderGuardTest extends TestCase
         $this->guard->assertSubmittable($order, 'sess_1');
 
         $this->addToAssertionCount(1);
+    }
+
+    public function testRejectsSessionNotPreparedByCheckout(): void
+    {
+        $order = $this->createOrder('pending_payment', '000000001', 'sess_unknown');
+        $this->logger->expects($this->once())->method('error');
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('The payment session does not match the order. Please try again.');
+
+        $this->guard->assertSubmittable($order, 'sess_unknown');
     }
 
     #[DataProvider('notAwaitingPaymentProvider')]
@@ -102,7 +120,7 @@ class FlowSubmitOrderGuardTest extends TestCase
     {
         // PLC-14
         $order = $this->createOrder('pending_payment', '000000001', 'sess_1');
-        $this->logger->expects($this->once())->method('warning');
+        $this->logger->expects($this->once())->method('error');
 
         $this->guard->assertSubmittable($order, 'sess_1', '000000002');
     }
@@ -111,11 +129,24 @@ class FlowSubmitOrderGuardTest extends TestCase
     {
         // PLC-14
         $order = $this->createOrder('pending_payment', '000000001', 'sess_1');
-        $this->logger->expects($this->never())->method('warning');
+        $this->logger->expects($this->never())->method('error');
 
         $this->guard->assertSubmittable($order, 'sess_1', '000000001');
 
         $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @param array<string, string> $preparedSessions currency recorded per Flow session id
+     */
+    private function createCurrencyGuard(array $preparedSessions): FlowSessionCurrencyGuard
+    {
+        $currencyGuard = $this->createStub(FlowSessionCurrencyGuard::class);
+        $currencyGuard->method('getSessionCurrency')->willReturnCallback(
+            static fn (?string $sessionId): ?string => $preparedSessions[(string)$sessionId] ?? null
+        );
+
+        return $currencyGuard;
     }
 
     private function createOrder(
