@@ -24,6 +24,7 @@ use CheckoutCom\Magento2\Provider\FlowGeneralSettings;
 use Exception;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\OrderFactory;
 use Magento\Store\Model\ScopeInterface;
@@ -59,13 +60,14 @@ class FlowSubmitService
      * Submit payment session to Checkout.com with session_data and the reference (increment id)
      * of the order placed for this Flow session. The client-provided reference is never forwarded.
      *
+     * @throws LocalizedException
      * @throws Exception
      */
     public function submit(string $sessionId, string $sessionData, string $clientReference = ''): array
     {
         $order = $this->resolveOrder($sessionId, $clientReference);
         if (!$order || !$order->getEntityId()) {
-            throw new Exception(__('Order not found. Please try again.')->render());
+            throw new LocalizedException(__('Order not found. Please try again.'));
         }
 
         $this->orderGuard->assertSubmittable($order, $sessionId, $clientReference);
@@ -80,7 +82,7 @@ class FlowSubmitService
         }
 
         if (!$this->flowGeneralSettings->useFlow($websiteCode)) {
-            throw new Exception(__('Flow is not enabled for this website.')->render());
+            throw new LocalizedException(__('Flow is not enabled for this website.'));
         }
 
         $secretKey = $this->accountSettings->getSecretKey($websiteCode);
@@ -203,7 +205,7 @@ class FlowSubmitService
      * fixes the currency at session creation and does not accept a currency override on submit,
      * so sending it through would silently charge the wrong currency.
      *
-     * @throws Exception
+     * @throws LocalizedException
      */
     private function assertSessionCurrencyMatches(string $sessionId, string $orderCurrency): void
     {
@@ -219,8 +221,8 @@ class FlowSubmitService
             $orderCurrency
         ));
 
-        throw new Exception(
-            __('The currency has changed since payment was initialized. Please refresh the page and try again.')->render()
+        throw new LocalizedException(
+            __('The currency has changed since payment was initialized. Please refresh the page and try again.')
         );
     }
 
@@ -230,7 +232,7 @@ class FlowSubmitService
      * not recreated). The submit amount overrides the session amount at Checkout.com, so sending it
      * through would charge an amount the shopper did not confirm in the payment component.
      *
-     * @throws Exception
+     * @throws LocalizedException
      */
     private function assertSessionAmountMatches(string $sessionId, int $orderAmount, string $incrementId): void
     {
@@ -247,8 +249,8 @@ class FlowSubmitService
             $orderAmount
         ));
 
-        throw new Exception(
-            __('The order total has changed since payment was initialized. Please refresh the page and try again.')->render()
+        throw new LocalizedException(
+            __('The order total has changed since payment was initialized. Please refresh the page and try again.')
         );
     }
 }
