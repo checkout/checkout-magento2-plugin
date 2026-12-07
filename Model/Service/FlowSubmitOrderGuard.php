@@ -17,7 +17,6 @@ declare(strict_types=1);
 
 namespace CheckoutCom\Magento2\Model\Service;
 
-use Exception;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\Order;
@@ -50,7 +49,6 @@ class FlowSubmitOrderGuard
      * order is not bound to the Flow session: these checks still decide whether it can be
      * paid, so a client cannot pay one order with the amount of another.
      *
-     * @throws Exception
      * @throws LocalizedException
      */
     public function assertSubmittable(OrderInterface $order, string $sessionId, string $clientReference = ''): void
@@ -74,7 +72,7 @@ class FlowSubmitOrderGuard
                 (string)$order->getStatus()
             ));
 
-            throw new Exception(__('This order can no longer be paid. Please try again.')->render());
+            throw new LocalizedException(__('This order can no longer be paid. Please try again.'));
         }
 
         if ($this->attemptService->getOrderSessionId($order) !== $sessionId) {
@@ -85,7 +83,7 @@ class FlowSubmitOrderGuard
                 (string)$order->getIncrementId()
             ));
 
-            throw new Exception(__('The payment session does not match the order. Please try again.')->render());
+            throw new LocalizedException(__('The payment session does not match the order. Please try again.'));
         }
 
         if ($clientReference !== '' && $clientReference !== (string)$order->getIncrementId()) {
