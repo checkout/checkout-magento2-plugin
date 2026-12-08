@@ -37,6 +37,7 @@ use CheckoutCom\Magento2\Model\Service\WebhookMismatchHandlerService;
 use CheckoutCom\Magento2\Model\Service\WebhookPaymentVerifier;
 use CheckoutCom\Magento2\Provider\FlowGeneralSettings;
 use Exception;
+use InvalidArgumentException;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\Action\Context;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -183,7 +184,7 @@ class Callback extends Action implements CsrfAwareActionInterface
                         $storeCode = $this->storeManager->getStore()->getCode();
                         $metadata = $payload['data']['metadata'] ?? [];
                         $quoteData = $metadata['quoteData'] ?? $metadata['quote_data'] ?? null;
-                        $quoteData = is_string($quoteData) ? json_decode($quoteData, true) : null;
+                        $quoteData = is_string($quoteData) ? $this->unserializeQuoteData($quoteData) : null;
                         if (isset($quoteData['store_id'])
                             && (is_int($quoteData['store_id']) || is_string($quoteData['store_id']))
                         ) {
@@ -423,6 +424,22 @@ class Callback extends Action implements CsrfAwareActionInterface
         $this->logger->additional($this->getRequest()->getContent(), 'webhook');
 
         return $this->json->unserialize($this->getRequest()->getContent());
+    }
+
+    /**
+     * Decode the quote data stored in the payment metadata
+     *
+     * @param string $quoteData
+     *
+     * @return mixed
+     */
+    private function unserializeQuoteData(string $quoteData)
+    {
+        try {
+            return $this->json->unserialize($quoteData);
+        } catch (InvalidArgumentException $exception) {
+            return null;
+        }
     }
 
     /**
