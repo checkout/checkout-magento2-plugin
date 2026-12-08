@@ -181,6 +181,14 @@ class Callback extends Action implements CsrfAwareActionInterface
                     if (isset($payload['data']['id'])) {
                         // Get the store code
                         $storeCode = $this->storeManager->getStore()->getCode();
+                        $metadata = $payload['data']['metadata'] ?? [];
+                        $quoteData = $metadata['quoteData'] ?? $metadata['quote_data'] ?? null;
+                        $quoteData = is_string($quoteData) ? json_decode($quoteData, true) : null;
+                        if (isset($quoteData['store_id'])
+                            && (is_int($quoteData['store_id']) || is_string($quoteData['store_id']))
+                        ) {
+                            $storeCode = $quoteData['store_id'];
+                        }
 
                         // Initialize the API handler
                         $api = $this->apiHandler->init($storeCode, ScopeInterface::SCOPE_STORE);
